@@ -2,7 +2,7 @@ package main
 
 import (
 	"fmt"
-	"image/color"
+	"image"
 	"io"
 	"log"
 	"os"
@@ -13,13 +13,36 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/audio/wav"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
+	"github.com/irevle/loghertz/internal/spectrum"
 )
 
 type App struct {
-	player   *audio.Player
-	duration time.Duration
-	samples  []float32
+	player      *audio.Player
+	duration    time.Duration
+	left, right []float32
+
+	analyzer *spectrum.Analyzer
+	view     spectrumView
 	peaks    []peak
+
+	width, height int
+
+	dragging bool
+	dragAt   float64
+}
+
+// splits the window: spectrum on top and waveform strip below
+func (a *App) areas() (spectrumArea, waveArea image.Rectangle) {
+	split := a.height * 3 / 4
+	return image.Rect(0, 0, a.width, split), image.Rect(0, split, a.width, a.height)
+}
+
+// how far into the song the song line is
+func (a *App) progress() float64 {
+	if a.dragging {
+		return a.dragAt
+	}
+	return a.player.Position().Seconds() / a.duration.Seconds()
 }
 
 func (a *App) Update() error {
@@ -30,39 +53,60 @@ func (a *App) Update() error {
 			a.player.Play()
 		}
 	}
-	// TODO: seek on release instead of every frame while dragging
-	if ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) && len(a.peaks) > 0 {
-		x, _ := ebiten.CursorPosition()
-		progress := float64(x) / float64(len(a.peaks))
-		progress = min(max(progress, 0), 1)
-		target := time.Duration(progress * float64(a.duration))
-		if err := a.player.SetPosition(target); err != nil {
-			return err
-		}
-	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyR) {
 		if err := a.player.Rewind(); err != nil {
 			return err
 		}
 		a.player.Play()
 	}
+	if err := a.updateDrag(); err != nil {
+		return err
+	}
+
+	spectrumArea, _ := a.areas()
+	center := int(a.progress() * float64(len(a.left)))
+	bins := a.analyzer.Measure(a.left, a.right, center)
+	columns := a.analyzer.Columns(bins, spectrumArea.Dx())
+	a.view.update(columns, 1/float64(ebiten.TPS()))
 	return nil
 }
 
-func (a *App) Draw(screen *ebiten.Image) {
-	screen.Fill(color.RGBA{18, 18, 24, 255})
-	width := screen.Bounds().Dx()
-	if len(a.peaks) != width {
-		a.peaks = findPeaks(a.samples, width)
+func (a *App) updateDrag() error {
+	_, waveArea := a.areas()
+	mouse := image.Pt(ebiten.CursorPosition())
+
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && mouse.In(waveArea) {
+		a.dragging = true
 	}
-	progress := a.player.Position().Seconds() / a.duration.Seconds()
-	drawWaveform(screen, a.peaks, progress)
-	text := fmt.Sprintf("%.1fs / %.1fs\nSpace: play/pause\nR: rewind",
-		a.player.Position().Seconds(), a.duration.Seconds())
-	ebitenutil.DebugPrint(screen, text)
+	if !a.dragging {
+		return nil
+	}
+
+	a.dragAt = min(max(float64(mouse.X)/float64(a.width), 0), 1)
+	if ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
+		return nil
+	}
+	a.dragging = false
+	return a.player.SetPosition(time.Duration(a.dragAt * float64(a.duration)))
+}
+
+func (a *App) Draw(screen *ebiten.Image) {
+	spectrumArea, waveArea := a.areas()
+	a.view.draw(screen, spectrumArea)
+	a.view.drawHover(screen, spectrumArea)
+
+	if len(a.peaks) != waveArea.Dx() {
+		a.peaks = findPeaks(a.left, a.right, waveArea.Dx())
+	}
+	drawWaveform(screen, waveArea, a.peaks, a.progress())
+	total := a.duration.Seconds()
+	text := fmt.Sprintf("%.1fs / %.1fs	Space: play/pause	R: restart",
+		a.progress()*total, total)
+	ebitenutil.DebugPrintAt(screen, text, waveArea.Min.X+4, waveArea.Min.Y+2)
 }
 
 func (a *App) Layout(outsideWidth, outsideHeight int) (int, int) {
+	a.width, a.height = outsideWidth, outsideHeight
 	return outsideWidth, outsideHeight
 }
 
@@ -86,21 +130,24 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	samples := ToMono(data)
-	if len(samples) == 0 {
+	left, right := SplitStereo(data)
+	if len(left) == 0 {
 		log.Fatal("this file has no audio in it")
 	}
-	seconds := float64(len(samples)) / float64(stream.SampleRate())
+	seconds := float64(len(left)) / float64(stream.SampleRate())
 	player := audio.NewContext(stream.SampleRate()).NewPlayerF32FromBytes(data)
 	player.Play()
 
 	ebiten.SetWindowTitle("Loghertz")
 	ebiten.SetWindowSize(960, 540)
+	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 
 	app := &App{
 		player:   player,
 		duration: time.Duration(seconds * float64(time.Second)),
-		samples:  samples,
+		left:     left,
+		right:    right,
+		analyzer: spectrum.New(stream.SampleRate()),
 	}
 	if err := ebiten.RunGame(app); err != nil {
 		log.Fatal(err)
