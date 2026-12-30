@@ -11,24 +11,16 @@ import (
 )
 
 var (
-	backgroundColor = color.RGBA{13, 11, 18, 255}
-	gridColor       = color.NRGBA{255, 255, 255, 18}
-	labelColor      = color.NRGBA{255, 255, 255, 120}
-	brightColor     = color.RGBA{255, 255, 255, 255}
-	peakColor       = color.NRGBA{235, 215, 245, 150}
-	playedColor     = color.RGBA{240, 105, 125, 255}
-	unplayedColor   = color.RGBA{82, 48, 98, 255}
-)
+	backgroundColor color.RGBA
+	brightColor     color.RGBA
+	playedColor     color.RGBA
+	unplayedColor   color.RGBA
+	gridColor       color.NRGBA
+	labelColor      color.NRGBA
+	peakColor       color.NRGBA
 
-// heat goes from quiet to loud, in evenly spaced steps
-var heat = []color.RGBA{
-	{28, 16, 48, 255},
-	{84, 28, 110, 255},
-	{170, 45, 120, 255},
-	{240, 95, 100, 255},
-	{253, 170, 115, 255},
-	{252, 240, 180, 255},
-}
+	heat []color.RGBA
+)
 
 // heatAt returns the color for loudness
 func heatAt(loudness float64) color.RGBA {

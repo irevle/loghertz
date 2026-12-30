@@ -25,6 +25,10 @@ type App struct {
 	loading <-chan loadResult // nil when nothing is loading
 	message string            // shown in the middle of the window
 
+	theme       int
+	notice      string
+	noticeTicks int
+
 	view  spectrumView
 	peaks []peak
 
@@ -57,6 +61,7 @@ func (a *App) open(path string) {
 func (a *App) Update() error {
 	a.updatePicking()
 	a.updateLoading()
+	a.updateTheme()
 	if a.song == nil {
 		return nil
 	}
@@ -159,6 +164,33 @@ func (a *App) play(s *song) error {
 	return nil
 }
 
+// updateTheme switches to the next theme when T is pressed
+func (a *App) updateTheme() {
+	a.noticeTicks = max(a.noticeTicks-1, 0)
+	if !inpututil.IsKeyJustPressed(ebiten.KeyT) {
+		return
+	}
+
+	next := (a.theme + 1) % len(themes)
+	if err := useTheme(themes[next]); err != nil {
+		a.show("Broken theme: " + err.Error())
+		return
+	}
+	a.theme = next
+	a.view.gradient = nil // it still has the old colors
+	a.show("Theme: " + themes[next].Name)
+
+	if err := (settings{Theme: themes[next].Name}).save(); err != nil {
+		a.show("Could not save the theme: " + err.Error())
+	}
+}
+
+// show puts a short message on screen for about two seconds
+func (a *App) show(notice string) {
+	a.notice = notice
+	a.noticeTicks = 2 * ebiten.TPS()
+}
+
 func (a *App) updateDrag() error {
 	_, waveArea := a.areas()
 	mouse := image.Pt(ebiten.CursorPosition())
@@ -184,6 +216,10 @@ func (a *App) Draw(screen *ebiten.Image) {
 		a.drawSong(screen)
 	}
 	drawText(screen, a.message, float64(a.width)/2, float64(a.height)/3, brightColor, text.AlignCenter)
+
+	if a.noticeTicks > 0 {
+		drawText(screen, a.notice, float64(a.width)/2, 32, brightColor, text.AlignCenter)
+	}
 }
 
 func (a *App) drawSong(screen *ebiten.Image) {
@@ -197,7 +233,7 @@ func (a *App) drawSong(screen *ebiten.Image) {
 	drawWaveform(screen, waveArea, a.peaks, a.progress())
 
 	total := a.song.audio.Seconds()
-	status := fmt.Sprintf("%.1fs / %.1fs   Space: play/pause   R: restart   O: open   Drag: seek",
+	status := fmt.Sprintf("%.1fs / %.1fs   Space: play/pause   R: restart   O: open   T: theme   Drag: seek",
 		a.progress()*total, total)
 	drawText(screen, status, float64(waveArea.Min.X)+6, float64(waveArea.Min.Y)+4, labelColor, text.AlignStart)
 }
@@ -208,7 +244,13 @@ func (a *App) Layout(outsideWidth, outsideHeight int) (int, int) {
 }
 
 func main() {
+	theme := findTheme(loadSettings().Theme)
+	if err := useTheme(themes[theme]); err != nil {
+		log.Fatal(err)
+	}
+
 	app := &App{
+		theme:   theme,
 		context: audio.NewContext(playbackRate),
 		message: "Click to open a song, or drop one here (WAV, FLAC or MP3)",
 	}
