@@ -35,3 +35,26 @@ func TestNoteName(t *testing.T) {
 		}
 	}
 }
+
+func TestSmoothKeepsFlatLevels(t *testing.T) {
+	flat := make([]float64, 960)
+	for i := range flat {
+		flat[i] = -30
+	}
+	for x, db := range Smooth(flat) {
+		if math.Abs(db-(-30)) > 0.001 {
+			t.Fatalf("column %d: got %.3f dB, want -30", x, db)
+		}
+	}
+}
+
+func TestSmoothCalmsSpikes(t *testing.T) {
+	columns := make([]float64, 960)
+	for i := range columns {
+		columns[i] = -60
+	}
+	columns[500] = -20
+	if got := Smooth(columns)[500]; got > -24 || got < -30 {
+		t.Errorf("got %.1f dB, want the spike lowered to around -27", got)
+	}
+}

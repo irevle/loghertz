@@ -3,16 +3,10 @@ package main
 import (
 	"encoding/binary"
 	"image"
-	"image/color"
 	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
-)
-
-var (
-	waveColor     = color.RGBA{90, 200, 250, 255}
-	playheadColor = color.RGBA{255, 255, 255, 255}
 )
 
 // lowest and highest sample within one pixel column
@@ -48,14 +42,19 @@ func findPeaks(left, right []float32, columns int) []peak {
 func drawWaveform(screen *ebiten.Image, area image.Rectangle, peaks []peak, progress float64) {
 	half := float32(area.Dy()) / 2
 	middle := float32(area.Min.Y) + half
+	playhead := float32(area.Min.X) + float32(progress)*float32(area.Dx())
 
 	for i, p := range peaks {
 		x := float32(area.Min.X+i) + 0.5
 		top := middle - p.max*half
 		bottom := middle - p.min*half + 1
-		vector.StrokeLine(screen, x, top, x, bottom, 1, waveColor, false)
+
+		clr := unplayedColor
+		if x < playhead {
+			clr = playedColor
+		}
+		vector.StrokeLine(screen, x, top, x, bottom, 1, clr, false)
 	}
 
-	x := float32(area.Min.X) + float32(progress)*float32(area.Dx())
-	vector.StrokeLine(screen, x, float32(area.Min.Y), x, float32(area.Max.Y), 2, playheadColor, false)
+	vector.StrokeLine(screen, playhead, float32(area.Min.Y), playhead, float32(area.Max.Y), 2, brightColor, false)
 }

@@ -11,8 +11,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/audio"
 	"github.com/hajimehoshi/ebiten/v2/audio/wav"
-	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/irevle/loghertz/internal/spectrum"
 )
 
@@ -66,7 +66,7 @@ func (a *App) Update() error {
 	spectrumArea, _ := a.areas()
 	center := int(a.progress() * float64(len(a.left)))
 	bins := a.analyzer.Measure(a.left, a.right, center)
-	columns := a.analyzer.Columns(bins, spectrumArea.Dx())
+	columns := spectrum.Smooth(a.analyzer.Columns(bins, spectrumArea.Dx()))
 	a.view.update(columns, 1/float64(ebiten.TPS()))
 	return nil
 }
@@ -91,6 +91,7 @@ func (a *App) updateDrag() error {
 }
 
 func (a *App) Draw(screen *ebiten.Image) {
+	screen.Fill(backgroundColor)
 	spectrumArea, waveArea := a.areas()
 	a.view.draw(screen, spectrumArea)
 	a.view.drawHover(screen, spectrumArea)
@@ -100,9 +101,9 @@ func (a *App) Draw(screen *ebiten.Image) {
 	}
 	drawWaveform(screen, waveArea, a.peaks, a.progress())
 	total := a.duration.Seconds()
-	text := fmt.Sprintf("%.1fs / %.1fs	Space: play/pause	R: restart",
+	message := fmt.Sprintf("%.1fs / %.1fs   Space: play/pause   R: restart   Drag: seek",
 		a.progress()*total, total)
-	ebitenutil.DebugPrintAt(screen, text, waveArea.Min.X+4, waveArea.Min.Y+2)
+	drawText(screen, message, float64(waveArea.Min.X)+6, float64(waveArea.Min.Y)+4, labelColor, text.AlignStart)
 }
 
 func (a *App) Layout(outsideWidth, outsideHeight int) (int, int) {

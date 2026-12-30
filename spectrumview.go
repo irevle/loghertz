@@ -3,31 +3,26 @@ package main
 import (
 	"fmt"
 	"image"
-	"image/color"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 	"github.com/irevle/loghertz/internal/spectrum"
 )
 
 const (
-	topDB     = 0.0
-	bottomDB  = -90.0
-	levelFall = 60.0
-	peakFall  = 12.0
-)
-
-var (
-	gridColor     = color.RGBA{40, 40, 50, 255}
-	spectrumColor = color.RGBA{250, 140, 80, 255}
-	peakColor     = color.RGBA{190, 180, 220, 255}
+	topDB       = 0.0
+	bottomDB    = -90.0
+	brightestDB = -12.00
+	levelFall   = 60.0
+	peakFall    = 12.0
 )
 
 // spectrumView remembers the shape between frames so it can fall smoothly.
 type spectrumView struct {
-	levels []float64
-	peaks  []float64
+	levels   []float64
+	peaks    []float64
+	gradient *ebiten.Image
 }
 
 // update jumps up to louder levels at once and falls slowly to quieter ones
@@ -49,32 +44,71 @@ func levelY(area image.Rectangle, db float64) float32 {
 	return float32(area.Min.Y) + float32((topDB-db)/(topDB-bottomDB))*float32(area.Dy())
 }
 
-func (v *spectrumView) draw(screen *ebiten.Image, area image.Rectangle) {
-	left, right := float32(area.Min.X), float32(area.Max.X)
-	top, bottom := float32(area.Min.Y), float32(area.Max.Y)
+// makeGradient builds a one pixel wide strip with the loudest color on top
+func makeGradient(height int) *ebiten.Image {
+	strip := ebiten.NewImage(1, height)
+	for y := range height {
+		db := topDB - (topDB-bottomDB)*float64(y)/float64(height)
+		strip.Set(0, y, heatAt((db-bottomDB)/(brightestDB-bottomDB)))
+	}
+	return strip
+}
 
+func (v *spectrumView) draw(screen *ebiten.Image, area image.Rectangle) {
+	if area.Empty() {
+		return
+	}
+	v.drawShape(screen, area)
+	drawGrid(screen, area)
+}
+
+func (v *spectrumView) drawShape(screen *ebiten.Image, area image.Rectangle) {
+	if v.gradient == nil || v.gradient.Bounds().Dy() != area.Dy() {
+		v.gradient = makeGradient(area.Dy())
+	}
+
+	// Fill the whole area with the gradient, then hide everything above the shape.
+	options := &ebiten.DrawImageOptions{}
+	options.GeoM.Scale(float64(area.Dx()), 1)
+	options.GeoM.Translate(float64(area.Min.X), float64(area.Min.Y))
+	screen.DrawImage(v.gradient, options)
+
+	left, top := float32(area.Min.X), float32(area.Min.Y)
 	for x, level := range v.levels {
 		px := left + float32(x) + 0.5
-		vector.StrokeLine(screen, px, levelY(area, level), px, bottom, 1, spectrumColor, false)
-		if x > 0 {
-			vector.StrokeLine(screen, px-1, levelY(area, v.peaks[x-1]), px, levelY(area, v.peaks[x]), 1, peakColor, true)
-		}
+		vector.StrokeLine(screen, px, top, px, levelY(area, level), 1, backgroundColor, false)
 	}
+	for x := 1; x < len(v.peaks); x++ {
+		px := left + float32(x) + 0.5
+		vector.StrokeLine(screen, px-1, levelY(area, v.peaks[x-1]), px, levelY(area, v.peaks[x]), 1, peakColor, true)
+	}
+}
+
+func drawGrid(screen *ebiten.Image, area image.Rectangle) {
+	left, right := float32(area.Min.X), float32(area.Max.X)
+	top, bottom := float32(area.Min.Y), float32(area.Max.Y)
+	labelY := float64(area.Max.Y) - 20
 
 	for db := topDB - 15; db > bottomDB; db -= 15 {
 		y := levelY(area, db)
 		vector.StrokeLine(screen, left, y, right, y, 1, gridColor, false)
-		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("%.0f", db), area.Min.X+4, int(y)-16)
+		drawText(screen, fmt.Sprintf("%.0f", db), float64(left)+6, float64(y)+2, labelColor, text.AlignStart)
 	}
+
 	for _, hz := range []float64{50, 100, 200, 500, 1000, 2000, 5000, 10000} {
 		x := left + float32(spectrum.PositionOf(hz))*float32(area.Dx())
 		vector.StrokeLine(screen, x, top, x, bottom, 1, gridColor, false)
-		label := fmt.Sprintf("%.0f", hz)
-		if hz >= 1000 {
-			label = fmt.Sprintf("%.0fk", hz/1000)
-		}
-		ebitenutil.DebugPrintAt(screen, label, int(x)+4, area.Max.Y-18)
+		drawText(screen, hzLabel(hz), float64(x)+5, labelY, labelColor, text.AlignStart)
 	}
+	drawText(screen, hzLabel(spectrum.MinHz), float64(left)+6, labelY, labelColor, text.AlignStart)
+	drawText(screen, hzLabel(spectrum.MaxHz), float64(right)-6, labelY, labelColor, text.AlignEnd)
+}
+
+func hzLabel(hz float64) string {
+	if hz >= 1000 {
+		return fmt.Sprintf("%.0fk", hz/1000)
+	}
+	return fmt.Sprintf("%.0f", hz)
 }
 
 func (v *spectrumView) drawHover(screen *ebiten.Image, area image.Rectangle) {
@@ -84,14 +118,15 @@ func (v *spectrumView) drawHover(screen *ebiten.Image, area image.Rectangle) {
 	}
 	column := mouse.X - area.Min.X
 	x := float32(mouse.X) + 0.5
-	vector.StrokeLine(screen, x, float32(area.Min.Y), x, float32(area.Max.Y), 1, playheadColor, false)
+	vector.StrokeLine(screen, x, float32(area.Min.Y), x, float32(area.Max.Y), 1, labelColor, false)
 
 	hz := spectrum.HzAt((float64(column) + 0.5) / float64(area.Dx()))
-	text := fmt.Sprintf("%.0f Hz %s %.1f dB", hz, spectrum.NoteName(hz), v.levels[column])
+	message := fmt.Sprintf("%.0f Hz  %s  %.1f dB", hz, spectrum.NoteName(hz), v.levels[column])
 
-	textX := mouse.X + 8
-	if width := len(text) * 6; textX+width > area.Max.X {
-		textX = mouse.X - 8 - width
+	// Flip to the left side of the line when there is no room on the right.
+	textX, align := float64(mouse.X)+10, text.AlignStart
+	if textX+text.AdvanceAt(message, len(message), labelFont) > float64(area.Max.X) {
+		textX, align = float64(mouse.X)-10, text.AlignEnd
 	}
-	ebitenutil.DebugPrintAt(screen, text, textX, area.Min.Y+4)
+	drawText(screen, message, textX, float64(area.Min.Y)+8, brightColor, align)
 }

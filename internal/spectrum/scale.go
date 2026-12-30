@@ -59,3 +59,26 @@ func NoteName(hz float64) string {
 	note := int(math.Round(69 + 12*math.Log2(hz/440)))
 	return fmt.Sprintf("%s%d", noteNames[note%12], note/12-1)
 }
+
+// averages each column with its neighbors, over 1/24 of an octave
+func Smooth(columns []float64) []float64 {
+	octaves := math.Log2(MaxHz / MinHz)
+	reach := int(math.Round(float64(len(columns)) / octaves / 24))
+
+	smoothed := make([]float64, len(columns))
+	for x := range columns {
+		from := max(x-reach, 0)
+		to := min(x+reach+1, len(columns))
+
+		// avg the power, not the dB, so loud parts keep their weight
+		sum, total := 0.0, 0.0
+		for i := from; i < to; i++ {
+			distance := math.Abs(float64(i - x))
+			weight := float64(reach+1) - distance
+			sum += weight * math.Pow(10, columns[i]/10)
+			total += weight
+		}
+		smoothed[x] = 10 * math.Log10(sum/total)
+	}
+	return smoothed
+}
