@@ -1,9 +1,7 @@
 package main
 
 import (
-	"encoding/binary"
 	"image"
-	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
@@ -12,17 +10,6 @@ import (
 // lowest and highest sample within one pixel column
 type peak struct {
 	min, max float32
-}
-
-// SplitStereo turns raw stereo float32 bytes into one sample per frame
-func SplitStereo(data []byte) (left, right []float32) {
-	left = make([]float32, len(data)/8)
-	right = make([]float32, len(data)/8)
-	for i := range left {
-		left[i] = math.Float32frombits(binary.LittleEndian.Uint32(data[i*8:]))
-		right[i] = math.Float32frombits(binary.LittleEndian.Uint32(data[i*8+4:]))
-	}
-	return left, right
 }
 
 // findPeaks squeezes all samples into the given number of columns

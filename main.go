@@ -3,27 +3,30 @@ package main
 import (
 	"fmt"
 	"image"
-	"io"
 	"log"
 	"os"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/audio"
-	"github.com/hajimehoshi/ebiten/v2/audio/wav"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/irevle/loghertz/internal/spectrum"
 )
 
 type App struct {
-	player      *audio.Player
-	duration    time.Duration
-	left, right []float32
+	context *audio.Context
 
+	song     *song
+	player   *audio.Player
 	analyzer *spectrum.Analyzer
-	view     spectrumView
-	peaks    []peak
+
+	picking <-chan pickResult
+	loading <-chan loadResult // nil when nothing is loading
+	message string            // shown in the middle of the window
+
+	view  spectrumView
+	peaks []peak
 
 	width, height int
 
@@ -37,15 +40,27 @@ func (a *App) areas() (spectrumArea, waveArea image.Rectangle) {
 	return image.Rect(0, 0, a.width, split), image.Rect(0, split, a.width, a.height)
 }
 
-// how far into the song the song line is
+// how far into the song the white line is, from 0 to 1
 func (a *App) progress() float64 {
 	if a.dragging {
 		return a.dragAt
 	}
-	return a.player.Position().Seconds() / a.duration.Seconds()
+	return min(a.player.Position().Seconds()/a.song.audio.Seconds(), 1)
+}
+
+func (a *App) open(path string) {
+	name, loading := loadPath(path)
+	a.loading = loading
+	a.message = "Loading " + name + "..."
 }
 
 func (a *App) Update() error {
+	a.updatePicking()
+	a.updateLoading()
+	if a.song == nil {
+		return nil
+	}
+
 	if inpututil.IsKeyJustPressed(ebiten.KeySpace) {
 		if a.player.IsPlaying() {
 			a.player.Pause()
@@ -64,10 +79,83 @@ func (a *App) Update() error {
 	}
 
 	spectrumArea, _ := a.areas()
-	center := int(a.progress() * float64(len(a.left)))
-	bins := a.analyzer.Measure(a.left, a.right, center)
+	left, right := a.song.audio.Left, a.song.audio.Right
+	center := int(a.progress() * float64(len(left)))
+	bins := a.analyzer.Measure(left, right, center)
 	columns := spectrum.Smooth(a.analyzer.Columns(bins, spectrumArea.Dx()))
 	a.view.update(columns, 1/float64(ebiten.TPS()))
+	return nil
+}
+
+// updatePicking opens the file dialog and picks up the chosen file.
+func (a *App) updatePicking() {
+	wantsOpen := inpututil.IsKeyJustPressed(ebiten.KeyO)
+	if a.song == nil && inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		wantsOpen = true
+	}
+	if wantsOpen && a.picking == nil {
+		a.picking = pickFile()
+	}
+
+	select {
+	case result := <-a.picking:
+		a.picking = nil
+		if result.err != nil {
+			a.message = "Could not show the open dialog: " + result.err.Error()
+		} else if result.path != "" {
+			a.open(result.path)
+		}
+	default:
+		// The dialog is still open, or was never opened.
+	}
+}
+
+// updateLoading starts loading dropped files and picks up finished ones
+func (a *App) updateLoading() {
+	if files := ebiten.DroppedFiles(); files != nil {
+		name, loading, err := loadDropped(files)
+		if err != nil {
+			a.message = err.Error()
+		} else {
+			a.loading = loading
+			a.message = "Loading " + name + "..."
+		}
+	}
+
+	select {
+	case result := <-a.loading:
+		a.loading = nil
+		a.message = ""
+		err := result.err
+		if err == nil {
+			err = a.play(result.song)
+		}
+		if err != nil {
+			a.message = "Could not open it: " + err.Error()
+		}
+	default:
+		// Still loading, or nothing to load
+	}
+}
+
+// play switches to a newly loaded song
+func (a *App) play(s *song) error {
+	player, err := s.newPlayer(a.context)
+	if err != nil {
+		return err
+	}
+	if a.player != nil {
+		a.player.PauseAndStopReading()
+	}
+
+	a.song = s
+	a.player = player
+	a.analyzer = spectrum.New(s.audio.SampleRate)
+	a.view = spectrumView{}
+	a.peaks = nil
+	a.dragging = false
+	ebiten.SetWindowTitle(s.name + " - Loghertz")
+	player.Play()
 	return nil
 }
 
@@ -87,23 +175,31 @@ func (a *App) updateDrag() error {
 		return nil
 	}
 	a.dragging = false
-	return a.player.SetPosition(time.Duration(a.dragAt * float64(a.duration)))
+	return a.player.SetPosition(time.Duration(a.dragAt * a.song.audio.Seconds() * float64(time.Second)))
 }
 
 func (a *App) Draw(screen *ebiten.Image) {
 	screen.Fill(backgroundColor)
+	if a.song != nil {
+		a.drawSong(screen)
+	}
+	drawText(screen, a.message, float64(a.width)/2, float64(a.height)/3, brightColor, text.AlignCenter)
+}
+
+func (a *App) drawSong(screen *ebiten.Image) {
 	spectrumArea, waveArea := a.areas()
 	a.view.draw(screen, spectrumArea)
 	a.view.drawHover(screen, spectrumArea)
 
 	if len(a.peaks) != waveArea.Dx() {
-		a.peaks = findPeaks(a.left, a.right, waveArea.Dx())
+		a.peaks = findPeaks(a.song.audio.Left, a.song.audio.Right, waveArea.Dx())
 	}
 	drawWaveform(screen, waveArea, a.peaks, a.progress())
-	total := a.duration.Seconds()
-	message := fmt.Sprintf("%.1fs / %.1fs   Space: play/pause   R: restart   Drag: seek",
+
+	total := a.song.audio.Seconds()
+	status := fmt.Sprintf("%.1fs / %.1fs   Space: play/pause   R: restart   O: open   Drag: seek",
 		a.progress()*total, total)
-	drawText(screen, message, float64(waveArea.Min.X)+6, float64(waveArea.Min.Y)+4, labelColor, text.AlignStart)
+	drawText(screen, status, float64(waveArea.Min.X)+6, float64(waveArea.Min.Y)+4, labelColor, text.AlignStart)
 }
 
 func (a *App) Layout(outsideWidth, outsideHeight int) (int, int) {
@@ -112,44 +208,17 @@ func (a *App) Layout(outsideWidth, outsideHeight int) (int, int) {
 }
 
 func main() {
-	if len(os.Args) != 2 {
-		log.Fatal("usage: loghertz <file.wav>")
+	app := &App{
+		context: audio.NewContext(playbackRate),
+		message: "Click to open a song, or drop one here (WAV, FLAC or MP3)",
 	}
-
-	file, err := os.Open(os.Args[1])
-	if err != nil {
-		log.Fatal(err)
+	if len(os.Args) > 1 {
+		app.open(os.Args[1])
 	}
-	defer file.Close()
-
-	stream, err := wav.DecodeF32(file)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	data, err := io.ReadAll(stream)
-	if err != nil {
-		log.Fatal(err)
-	}
-	left, right := SplitStereo(data)
-	if len(left) == 0 {
-		log.Fatal("this file has no audio in it")
-	}
-	seconds := float64(len(left)) / float64(stream.SampleRate())
-	player := audio.NewContext(stream.SampleRate()).NewPlayerF32FromBytes(data)
-	player.Play()
 
 	ebiten.SetWindowTitle("Loghertz")
 	ebiten.SetWindowSize(960, 540)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
-
-	app := &App{
-		player:   player,
-		duration: time.Duration(seconds * float64(time.Second)),
-		left:     left,
-		right:    right,
-		analyzer: spectrum.New(stream.SampleRate()),
-	}
 	if err := ebiten.RunGame(app); err != nil {
 		log.Fatal(err)
 	}
