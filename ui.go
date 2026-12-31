@@ -10,80 +10,130 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
+const (
+	pillHeight = 48
+	buttonSize = 36
+	buttonGap  = 4
+	groupGap   = 20
+)
+
 // button is something to click. It shows an icon if it has one, or its label
 type button struct {
 	label string
-	hint  string // shown while the mouse is over it
-	icon  func(screen *ebiten.Image, area image.Rectangle, clr color.Color)
+	key   string // kb shortcut
+	icon  *ebiten.Image
+	badge string // tiny text inside the icon
+	main  bool   // filled with the accent color
 	area  image.Rectangle
 	press func() error
 }
 
-func (b button) draw(screen *ebiten.Image) {
-	hovered := image.Pt(ebiten.CursorPosition()).In(b.area)
-	background := uint8(20)
-	if hovered {
-		background = 50
-	}
-	fillArea(screen, b.area, fade(brightColor, background))
-
-	if b.icon != nil {
-		b.icon(screen, b.area, brightColor)
+func (b button) draw(screen *ebiten.Image, glow float64) {
+	clr := brightColor
+	if b.main {
+		clr = backgroundColor
+		// The main button grows a little.
+		fillRound(screen, b.area.Inset(-int(glow*2+0.5)), playedColor)
 	} else {
-		drawCentered(screen, b.label, labelFont, b.area, brightColor)
+		fillRound(screen, b.area, fade(brightColor, uint8(glow*36)))
 	}
-	if hovered && b.hint != "" {
-		drawHint(screen, b.hint, b.area)
+
+	if b.icon == nil {
+		drawCentered(screen, b.label, labelFont, b.area, clr)
+		return
+	}
+	drawIcon(screen, b.icon, b.area, clr)
+	if b.badge != "" {
+		drawCentered(screen, b.badge, badgeFont, b.area, clr)
 	}
 }
 
-// drawHint shows a small label above a button, kept inside the window
-func drawHint(screen *ebiten.Image, hint string, over image.Rectangle) {
-	width := int(text.AdvanceAt(hint, len(hint), labelFont)) + 16
-	left := over.Min.X + (over.Dx()-width)/2
+// drawHint shows what a button does in a small label above it
+func (b button) drawHint(screen *ebiten.Image) {
+	hint := b.label + " (" + b.key + ")"
+	width := int(text.AdvanceAt(hint, len(hint), labelFont)) + 24
+	left := b.area.Min.X + (b.area.Dx()-width)/2
 	left = max(min(left, screen.Bounds().Dx()-width-6), 6)
 
-	area := image.Rect(left, over.Min.Y-34, left+width, over.Min.Y-10)
-	fillArea(screen, area, brightColor)
-	drawCentered(screen, hint, labelFont, area, backgroundColor)
+	area := image.Rect(left, b.area.Min.Y-42, left+width, b.area.Min.Y-14)
+	fillRound(screen, area, backgroundColor)
+	strokeRound(screen, area, fade(brightColor, 60))
+	drawCentered(screen, hint, labelFont, area, brightColor)
 }
 
-func fillArea(screen *ebiten.Image, area image.Rectangle, clr color.Color) {
-	vector.FillRect(screen, float32(area.Min.X), float32(area.Min.Y), float32(area.Dx()), float32(area.Dy()), clr, false)
+type pill struct {
+	area    image.Rectangle
+	buttons []button
+	lines   []int
 }
 
-// middle returns the center of an area
-func middle(area image.Rectangle) (x, y float32) {
-	return float32(area.Min.X+area.Max.X) / 2, float32(area.Min.Y+area.Max.Y) / 2
+func newPill(center image.Point, groups ...[]button) pill {
+	width := groupGap * (len(groups) - 1)
+	for _, group := range groups {
+		width += len(group)*(buttonSize+buttonGap) - buttonGap
+	}
+
+	var p pill
+	x := center.X - width/2
+	top := center.Y - buttonSize/2
+	p.area = image.Rect(x-10, center.Y-pillHeight/2, x+width+10, center.Y+pillHeight/2)
+	for i, group := range groups {
+		if i > 0 {
+			p.lines = append(p.lines, x+groupGap/2)
+			x += groupGap
+		}
+		for j, b := range group {
+			if j > 0 {
+				x += buttonGap
+			}
+			b.area = image.Rect(x, top, x+buttonSize, top+buttonSize)
+			p.buttons = append(p.buttons, b)
+			x += buttonSize
+		}
+	}
+	return p
 }
 
-func playIcon(screen *ebiten.Image, area image.Rectangle, clr color.Color) {
-	x, y := middle(area)
-	fillTriangle(screen, x-5, y-8, x-5, y+8, x+8, y, clr)
+// only draw the bar
+func (p pill) draw(screen *ebiten.Image) {
+	fillRound(screen, p.area, fade(brightColor, 14))
+	strokeRound(screen, p.area, fade(brightColor, 36))
+	for _, x := range p.lines {
+		line := image.Rect(x, p.area.Min.Y+14, x+1, p.area.Max.Y-14)
+		fillRound(screen, line, fade(brightColor, 50))
+	}
 }
 
-func pauseIcon(screen *ebiten.Image, area image.Rectangle, clr color.Color) {
-	x, y := middle(area)
-	vector.FillRect(screen, x-6, y-7, 4, 14, clr, false)
-	vector.FillRect(screen, x+2, y-7, 4, 14, clr, false)
-}
+func roundPath(area image.Rectangle) *vector.Path {
+	left, top := float32(area.Min.X), float32(area.Min.Y)
+	right, bottom := float32(area.Max.X), float32(area.Max.Y)
+	radius := min(right-left, bottom-top) / 2
 
-func restartIcon(screen *ebiten.Image, area image.Rectangle, clr color.Color) {
-	x, y := middle(area)
-	vector.FillRect(screen, x-8, y-7, 3, 14, clr, false)
-	fillTriangle(screen, x+7, y-7, x+7, y+7, x-4, y, clr)
-}
-
-func fillTriangle(screen *ebiten.Image, x1, y1, x2, y2, x3, y3 float32, clr color.Color) {
-	var path vector.Path
-	path.MoveTo(x1, y1)
-	path.LineTo(x2, y2)
-	path.LineTo(x3, y3)
+	path := &vector.Path{}
+	path.MoveTo(left+radius, top)
+	path.ArcTo(right, top, right, bottom, radius)
+	path.ArcTo(right, bottom, left, bottom, radius)
+	path.ArcTo(left, bottom, left, top, radius)
+	path.ArcTo(left, top, right, top, radius)
 	path.Close()
+	return path
+}
 
+func fillRound(screen *ebiten.Image, area image.Rectangle, clr color.Color) {
 	options := &vector.DrawPathOptions{AntiAlias: true}
 	options.ColorScale.ScaleWithColor(clr)
-	vector.FillPath(screen, &path, nil, options)
+	vector.FillPath(screen, roundPath(area), nil, options)
+}
+
+func strokeRound(screen *ebiten.Image, area image.Rectangle, clr color.Color) {
+	options := &vector.DrawPathOptions{AntiAlias: true}
+	options.ColorScale.ScaleWithColor(clr)
+	vector.StrokePath(screen, roundPath(area), &vector.StrokeOptions{Width: 1}, options)
+}
+
+// middle returns the center of an area.
+func middle(area image.Rectangle) (x, y float32) {
+	return float32(area.Min.X+area.Max.X) / 2, float32(area.Min.Y+area.Max.Y) / 2
 }
 
 // shorten cuts the middle out of a name that is too wide, so that the file

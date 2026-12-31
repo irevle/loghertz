@@ -15,7 +15,8 @@ import (
 
 const (
 	titleHeight    = 32
-	controlsHeight = 48
+	controlsHeight = 64
+	skipSeconds    = 5
 )
 
 type App struct {
@@ -37,6 +38,7 @@ type App struct {
 	peaks []peak
 
 	width, height int
+	glow          map[string]float64
 
 	dragging bool
 	dragAt   float64
@@ -51,36 +53,43 @@ func (a *App) areas() (spectrumArea, waveArea image.Rectangle) {
 	return image.Rect(0, top, a.width, split), image.Rect(0, split, a.width, bottom)
 }
 
+// bar at bottom
+func (a *App) controls() pill {
+	play := button{label: "Play", key: "Space", icon: playIcon, main: true, press: a.togglePlay}
+	if a.player.IsPlaying() {
+		play.label, play.icon = "Pause", pauseIcon
+	}
+	return newPill(
+		image.Pt(a.width/2, a.height-controlsHeight/2),
+		[]button{
+			{label: "Restart", key: "R", icon: restartIcon, press: a.restart},
+			{label: "Back 5 seconds", key: "Left", icon: backIcon, badge: "5", press: a.skipBack},
+			play,
+			{label: "Forward 5 seconds", key: "Right", icon: forwardIcon, badge: "5", press: a.skipForward},
+		},
+		[]button{
+			{label: "Next theme", key: "T", icon: themeIcon, press: a.nextTheme},
+			{label: "Open a song", key: "O", icon: openIcon, press: a.pick},
+		},
+	)
+}
+
 // buttons lists everything that can be clicked right now.
 func (a *App) buttons() []button {
-	center := a.width / 2
-	if a.song == nil {
-		if a.loading != nil {
-			return nil
-		}
-		top := a.height/2 - 10
-		return []button{{
-			label: "Open a song",
-			area:  image.Rect(center-80, top, center+80, top+40),
-			press: a.pick,
-		}}
+	if a.song != nil {
+		return a.controls().buttons
 	}
-
-	top := a.height - controlsHeight + 8
-	bottom := a.height - 8
-	playing := button{hint: "Play (Space)", icon: playIcon}
-	if a.player.IsPlaying() {
-		playing = button{hint: "Pause (Space)", icon: pauseIcon}
+	if a.loading != nil {
+		return nil
 	}
-	playing.area = image.Rect(center+2, top, center+46, bottom)
-	playing.press = a.togglePlay
-
-	return []button{
-		{hint: "Restart (R)", icon: restartIcon, area: image.Rect(center-46, top, center-2, bottom), press: a.restart},
-		playing,
-		{label: "Theme", hint: "Next theme (T)", area: image.Rect(a.width-156, top, a.width-84, bottom), press: a.nextTheme},
-		{label: "Open", hint: "Open a song (O)", area: image.Rect(a.width-80, top, a.width-8, bottom), press: a.pick},
-	}
+	center, top := a.width/2, a.height/2-10
+	return []button{{
+		label: "Open a song",
+		key:   "O",
+		main:  true,
+		area:  image.Rect(center-80, top, center+80, top+40),
+		press: a.pick,
+	}}
 }
 
 // how far into the song the white line is, from 0 to 1
@@ -136,6 +145,8 @@ func (a *App) updateKeys() error {
 	if a.song != nil {
 		shortcuts[ebiten.KeySpace] = a.togglePlay
 		shortcuts[ebiten.KeyR] = a.restart
+		shortcuts[ebiten.KeyArrowLeft] = a.skipBack
+		shortcuts[ebiten.KeyArrowRight] = a.skipForward
 	}
 	for key, action := range shortcuts {
 		if inpututil.IsKeyJustPressed(key) {
@@ -147,21 +158,29 @@ func (a *App) updateKeys() error {
 	return nil
 }
 
-// updateButtons presses the button under the mouse. It reports whether the
+// updateButtons light up the button under the mouse and presses it. It reports whether the
 // click was used.
 func (a *App) updateButtons(clicked bool) (used bool, err error) {
 	mouse := image.Pt(ebiten.CursorPosition())
+	step := 8 / float64(ebiten.TPS())
+
+	var hovered *button
 	for _, b := range a.buttons() {
-		if !mouse.In(b.area) {
-			continue
+		if mouse.In(b.area) {
+			hovered = &b
+			a.glow[b.key] = min(a.glow[b.key]+step, 1)
+		} else {
+			a.glow[b.key] = max(a.glow[b.key]-step, 0)
 		}
-		ebiten.SetCursorShape(ebiten.CursorShapePointer)
-		if clicked {
-			return true, b.press()
-		}
+	}
+	if hovered == nil {
+		ebiten.SetCursorShape(ebiten.CursorShapeDefault)
 		return false, nil
 	}
-	ebiten.SetCursorShape(ebiten.CursorShapeDefault)
+	ebiten.SetCursorShape(ebiten.CursorShapePointer)
+	if clicked {
+		return true, hovered.press()
+	}
 	return false, nil
 }
 
@@ -171,8 +190,7 @@ func (a *App) togglePlay() error {
 		return nil
 	}
 	// at the end of the song there is nothing left to play, start over
-	left := a.song.audio.Seconds() - a.player.Position().Seconds()
-	if left < 0.05 {
+	if a.atEnd() {
 		return a.restart()
 	}
 	a.player.Play()
@@ -180,11 +198,27 @@ func (a *App) togglePlay() error {
 }
 
 func (a *App) restart() error {
+	ended := a.atEnd()
 	if err := a.player.Rewind(); err != nil {
 		return err
 	}
-	a.player.Play()
+	if ended {
+		a.player.Play()
+	}
 	return nil
+}
+
+func (a *App) atEnd() bool {
+	return a.song.audio.Seconds()-a.player.Position().Seconds() < 0.05
+}
+
+func (a *App) skipBack() error    { return a.skip(-skipSeconds) }
+func (a *App) skipForward() error { return a.skip(skipSeconds) }
+
+func (a *App) skip(seconds float64) error {
+	target := a.player.Position().Seconds() + seconds
+	target = min(max(target, 0), a.song.audio.Seconds())
+	return a.player.SetPosition(time.Duration(target * float64(time.Second)))
 }
 
 // pick shows the open dialog, unless it is already open
@@ -308,14 +342,22 @@ func (a *App) Draw(screen *ebiten.Image) {
 	} else {
 		a.drawStart(screen)
 	}
-	for _, b := range a.buttons() {
-		b.draw(screen)
-	}
+	a.drawButtons(screen)
 
 	center := float64(a.width) / 2
 	drawText(screen, a.message, center, float64(a.height)/3, brightColor, text.AlignCenter)
 	if a.noticeTicks > 0 {
 		drawText(screen, a.notice, center, titleHeight+32, brightColor, text.AlignCenter)
+	}
+}
+
+func (a *App) drawButtons(screen *ebiten.Image) {
+	mouse := image.Pt(ebiten.CursorPosition())
+	for _, b := range a.buttons() {
+		b.draw(screen, a.glow[b.key])
+		if mouse.In(b.area) && b.icon != nil && a.glow[b.key] == 1 {
+			b.drawHint(screen)
+		}
 	}
 }
 
@@ -342,9 +384,14 @@ func (a *App) drawSong(screen *ebiten.Image) {
 	}
 	drawWaveform(screen, waveArea, a.peaks, a.progress())
 
+	controls := a.controls()
+	controls.draw(screen)
+
 	total := a.song.audio.Seconds()
 	clock := formatTime(a.progress()*total) + " / " + formatTime(total)
-	drawText(screen, clock, 14, float64(a.height)-controlsHeight+15, brightColor, text.AlignStart)
+	if 14+text.AdvanceAt(clock, len(clock), labelFont) < float64(controls.area.Min.X) {
+		drawText(screen, clock, 14, float64(a.height)-controlsHeight/2-8, labelColor, text.AlignStart)
+	}
 }
 
 func (a *App) Layout(outsideWidth, outsideHeight int) (int, int) {
@@ -361,6 +408,7 @@ func main() {
 	app := &App{
 		theme:   theme,
 		context: audio.NewContext(playbackRate),
+		glow:    map[string]float64{},
 	}
 	if len(os.Args) > 1 {
 		app.open(os.Args[1])

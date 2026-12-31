@@ -40,6 +40,7 @@ func heatAt(loudness float64) color.RGBA {
 var (
 	labelFont = loadFont(13)
 	titleFont = loadFont(44)
+	badgeFont = loadFont(9)
 )
 
 func loadFont(size float64) text.Face {

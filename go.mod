@@ -7,6 +7,8 @@ require (
 	github.com/hajimehoshi/ebiten/v2 v2.10.7
 	github.com/mewkiz/flac v1.0.14
 	github.com/ncruces/zenity v0.10.15
+	github.com/srwiley/oksvg v0.1.1-0.20261230044610-7feb71b05561
+	github.com/srwiley/rasterx v0.0.0-20261128041338-3ef3aeed05cd
 	golang.org/x/image v0.45.0
 	gonum.org/v1/gonum v0.18.0
 )
@@ -27,8 +29,7 @@ require (
 	github.com/mewpkg/term v0.0.0-20241026122259-37a80af23985 // indirect
 	github.com/pierrec/lz4/v4 v4.1.29 // indirect
 	github.com/randall77/makefat v0.0.0-20260406194835-1b91746796b7 // indirect
-	github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef // indirect
-	golang.org/x/sync v0.22.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.47.0 // indirect
-	golang.org/x/text v0.41.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 )
