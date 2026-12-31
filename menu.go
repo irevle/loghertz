@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	menuWidth     = 236
+	menuWidth     = 264
 	menuPadding   = 6
 	menuRowHeight = 36
 	menuRadius    = 14
@@ -73,19 +73,31 @@ func (m themeMenu) scrollAt(y int) int {
 	return (y - m.list.Min.Y) * m.maxScroll / (m.list.Dy() - m.bar.Dy())
 }
 
+func (a *App) themeButton() image.Rectangle {
+	for _, b := range a.controls().buttons {
+		if b.icon == themeIcon {
+			return b.area
+		}
+	}
+	return image.Rectangle{}
+}
+
 func (a *App) themeMenu() themeMenu {
 	if a.song == nil || !a.menuOpen {
 		return themeMenu{}
 	}
-	for _, b := range a.controls().buttons {
-		if b.icon == themeIcon {
-			return newThemeMenu(b.area, len(themes), a.width, a.menuScroll)
-		}
+	return newThemeMenu(a.themeButton(), len(themes), a.width, a.menuScroll)
+}
+
+func (a *App) panelArea() image.Rectangle {
+	if a.song != nil && a.menuOpen && a.edit.open {
+		return a.editorPanel().area
 	}
-	return themeMenu{}
+	return a.themeMenu().area
 }
 
 func (a *App) toggleMenu() error {
+	a.closeEditor()
 	a.menuOpen = !a.menuOpen
 	a.menuDragging = false
 	a.centerMenu()
@@ -100,6 +112,9 @@ func (a *App) centerMenu() {
 func (a *App) updateMenu(clicked bool) (used bool) {
 	if !a.menuOpen {
 		return false
+	}
+	if a.edit.open {
+		return a.updateEditor(clicked)
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		a.menuOpen = false
@@ -139,8 +154,8 @@ func (a *App) updateMenu(clicked bool) (used bool) {
 	for i, row := range menu.rows {
 		if mouse.In(row) {
 			ebiten.SetCursorShape(ebiten.CursorShapePointer)
-			if clicked {
-				a.setTheme(i)
+			if clicked && a.setTheme(i) && themes[i].custom && mouse.In(pencilArea(row)) {
+				a.openEditor()
 			}
 			return clicked
 		}
@@ -161,9 +176,13 @@ func (a *App) drawMenu(screen *ebiten.Image) {
 	if menu.area.Empty() {
 		return
 	}
+	if a.edit.open {
+		a.drawEditor(screen)
+		return
+	}
 	fillCard(screen, menu.area, menuRadius, backgroundColor)
-	fillCard(screen, menu.area, menuRadius, fade(brightColor, 14))
-	strokeCard(screen, menu.area, menuRadius, fade(brightColor, 50))
+	fillCard(screen, menu.area, menuRadius, fade(inkColor, 14))
+	strokeCard(screen, menu.area, menuRadius, fade(inkColor, 50))
 
 	// Drawing on a part of the screen cuts off whatever sticks out of it.
 	list := screen.SubImage(menu.list).(*ebiten.Image)
@@ -180,39 +199,53 @@ func (a *App) drawMenu(screen *ebiten.Image) {
 		if a.menuDragging || mouse.In(menu.bar.Inset(-4)) {
 			alpha = 120
 		}
-		fillRound(screen, menu.bar, fade(brightColor, alpha))
+		fillRound(screen, menu.bar, fade(inkColor, alpha))
 	}
 
 	line := image.Rect(menu.create.Min.X+8, menu.list.Max.Y+menuPadding/2, menu.create.Max.X-8, menu.list.Max.Y+menuPadding/2+1)
-	fillArea(screen, line, fade(brightColor, 30))
-	clr := fade(brightColor, 170)
+	fillArea(screen, line, fade(inkColor, 30))
+	clr := fade(inkColor, 170)
 	if mouse.In(menu.create) {
-		clr = fade(brightColor, 255)
-		fillCard(screen, menu.create, menuRadius-menuPadding, fade(brightColor, 24))
+		clr = fade(inkColor, 255)
+		fillCard(screen, menu.create, menuRadius-menuPadding, fade(inkColor, 24))
 	}
 	left := menu.create.Min.X
 	drawIcon(screen, plusIcon, image.Rect(left+6, menu.create.Min.Y, left+22, menu.create.Max.Y), clr)
 	drawText(screen, "New theme", float64(left+28), float64(menu.create.Min.Y+7), clr, text.AlignStart)
 }
 
+func pencilArea(row image.Rectangle) image.Rectangle {
+	right := row.Max.X - 124
+	return image.Rect(right-26, row.Min.Y+5, right, row.Max.Y-5)
+}
+
 func drawThemeRow(screen *ebiten.Image, theme Theme, row image.Rectangle, hovered, current bool) {
 	if hovered {
-		fillCard(screen, row, menuRadius-menuPadding, fade(brightColor, 24))
+		fillCard(screen, row, menuRadius-menuPadding, fade(inkColor, 24))
 	}
-	clr := fade(brightColor, 170)
+	clr := fade(inkColor, 170)
 	if current {
-		clr = fade(brightColor, 255)
+		clr = fade(inkColor, 255)
 		vector.FillCircle(screen, float32(row.Min.X+14), float32(row.Min.Y+menuRowHeight/2), 3, playedColor, true)
 	}
-	name := shorten(theme.Name, float64(row.Dx()-28-118), labelFont)
+
+	nameRight := row.Max.X - 118
+	if theme.custom && (hovered || current) {
+		pencil := pencilArea(row)
+		nameRight = pencil.Min.X - 2
+		if image.Pt(ebiten.CursorPosition()).In(pencil) && hovered {
+			fillCard(screen, pencil, 8, fade(inkColor, 40))
+		}
+		drawIcon(screen, pencilIcon, pencil, clr)
+	}
+	name := shorten(theme.Name, float64(nameRight-row.Min.X-28), labelFont)
 	drawText(screen, name, float64(row.Min.X+28), float64(row.Min.Y+7), clr, text.AlignStart)
 	drawPreview(screen, theme, image.Rect(row.Max.X-106, row.Min.Y+11, row.Max.X-10, row.Max.Y-11))
 }
-
 func drawPreview(screen *ebiten.Image, theme Theme, area image.Rectangle) {
 	if bg, err := parseColor(theme.Background); err == nil {
 		fillCard(screen, area.Inset(-3), 6, bg)
-		strokeCard(screen, area.Inset(-3), 6, fade(brightColor, 40))
+		strokeCard(screen, area.Inset(-3), 6, fade(inkColor, 40))
 	}
 	for i, step := range theme.Heat {
 		clr, err := parseColor(step)

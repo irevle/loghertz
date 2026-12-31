@@ -31,13 +31,13 @@ type button struct {
 }
 
 func (b button) draw(screen *ebiten.Image, glow float64) {
-	clr := brightColor
+	clr := inkColor
 	if b.main {
-		clr = backgroundColor
+		clr = inkOn(playedColor)
 		// The main button grows a little.
 		fillRound(screen, b.area.Inset(-int(glow*2+0.5)), playedColor)
 	} else {
-		fillRound(screen, b.area, fade(brightColor, uint8(glow*36)))
+		fillRound(screen, b.area, fade(inkColor, uint8(glow*36)))
 	}
 
 	if b.icon == nil {
@@ -59,8 +59,8 @@ func (b button) drawHint(screen *ebiten.Image) {
 
 	area := image.Rect(left, b.area.Min.Y-42, left+width, b.area.Min.Y-14)
 	fillRound(screen, area, backgroundColor)
-	strokeRound(screen, area, fade(brightColor, 60))
-	drawCentered(screen, hint, labelFont, area, brightColor)
+	strokeRound(screen, area, fade(inkColor, 60))
+	drawCentered(screen, hint, labelFont, area, inkColor)
 }
 
 type pill struct {
@@ -98,11 +98,11 @@ func newPill(center image.Point, groups ...[]button) pill {
 
 // only draw the bar
 func (p pill) draw(screen *ebiten.Image) {
-	fillRound(screen, p.area, fade(brightColor, 14))
-	strokeRound(screen, p.area, fade(brightColor, 36))
+	fillRound(screen, p.area, fade(inkColor, 14))
+	strokeRound(screen, p.area, fade(inkColor, 36))
 	for _, x := range p.lines {
 		line := image.Rect(x, p.area.Min.Y+14, x+1, p.area.Max.Y-14)
-		fillRound(screen, line, fade(brightColor, 50))
+		fillRound(screen, line, fade(inkColor, 50))
 	}
 }
 

@@ -61,13 +61,18 @@ func freeName() string {
 
 func (a *App) newTheme() {
 	themes = append(themes, copyTheme(themes[a.theme]))
+	if a.setTheme(len(themes) - 1) {
+		a.openEditor()
+	}
+	a.saveCustom()
+}
+
+func (a *App) saveCustom() {
 	path, err := configPath("themes.json")
 	if err == nil {
 		err = saveThemes(path)
 	}
-	a.setTheme(len(themes) - 1)
-	a.centerMenu()
 	if err != nil {
-		a.show("Could not save the new theme: " + err.Error())
+		a.show("Could not save your themes: " + err.Error())
 	}
 }

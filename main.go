@@ -35,6 +35,7 @@ type App struct {
 	menuScroll   int
 	menuDragging bool
 	menuGrab     int
+	edit         editor
 	notice       string
 	noticeTicks  int
 
@@ -247,6 +248,7 @@ func (a *App) nextTheme() error {
 }
 
 func (a *App) setTheme(position int) bool {
+	a.closeEditor()
 	theme := themes[position]
 	if err := useTheme(theme); err != nil {
 		a.show("Broken theme: " + err.Error())
@@ -395,7 +397,7 @@ func (a *App) drawSong(screen *ebiten.Image) {
 
 	spectrumArea, waveArea := a.areas()
 	a.view.draw(screen, spectrumArea)
-	if !image.Pt(ebiten.CursorPosition()).In(a.themeMenu().area) {
+	if !image.Pt(ebiten.CursorPosition()).In(a.panelArea()) {
 		a.view.drawHover(screen, spectrumArea)
 	}
 

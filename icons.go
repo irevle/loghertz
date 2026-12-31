@@ -18,14 +18,16 @@ import (
 var iconFiles embed.FS
 
 var (
-	restartIcon = loadIcon("skip-back", 18, true)
-	backIcon    = loadIcon("rotate-ccw", 22, false)
-	forwardIcon = loadIcon("rotate-cw", 22, false)
-	playIcon    = loadIcon("play", 18, true)
-	pauseIcon   = loadIcon("pause", 18, true)
-	themeIcon   = loadIcon("palette", 18, false)
-	openIcon    = loadIcon("folder-open", 18, false)
-	plusIcon    = loadIcon("plus", 16, false)
+	restartIcon   = loadIcon("skip-back", 18, true)
+	backIcon      = loadIcon("rotate-ccw", 22, false)
+	forwardIcon   = loadIcon("rotate-cw", 22, false)
+	playIcon      = loadIcon("play", 18, true)
+	pauseIcon     = loadIcon("pause", 18, true)
+	themeIcon     = loadIcon("palette", 18, false)
+	openIcon      = loadIcon("folder-open", 18, false)
+	plusIcon      = loadIcon("plus", 16, false)
+	pencilIcon    = loadIcon("pencil", 14, false)
+	backArrowIcon = loadIcon("chevron-left", 18, false)
 )
 
 func loadIcon(name string, size int, filled bool) *ebiten.Image {

@@ -87,6 +87,7 @@ func useTheme(t Theme) error {
 
 	backgroundColor = background
 	brightColor = foreground
+	inkColor = inkOn(background)
 	gridColor = fade(foreground, 18)
 	labelColor = fade(foreground, 130)
 	peakColor = fade(foreground, 150)

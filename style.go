@@ -14,6 +14,7 @@ import (
 var (
 	backgroundColor color.RGBA
 	brightColor     color.RGBA
+	inkColor        color.RGBA
 	playedColor     color.RGBA
 	unplayedColor   color.RGBA
 	gridColor       color.NRGBA
