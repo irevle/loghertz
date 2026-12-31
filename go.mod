@@ -3,8 +3,10 @@ module github.com/irevle/loghertz
 go 1.27.5
 
 require (
+	github.com/hajimehoshi/bitmapfont/v4 v4.2.0
 	github.com/hajimehoshi/ebiten/v2 v2.10.7
 	github.com/mewkiz/flac v1.0.14
+	github.com/ncruces/zenity v0.10.15
 	golang.org/x/image v0.45.0
 	gonum.org/v1/gonum v0.18.0
 )
@@ -23,7 +25,7 @@ require (
 	github.com/josephspurrier/goversioninfo v1.7.0 // indirect
 	github.com/mewkiz/pkg v0.0.0-20250417130911-3f050ff8c56d // indirect
 	github.com/mewpkg/term v0.0.0-20241026122259-37a80af23985 // indirect
-	github.com/ncruces/zenity v0.10.15 // indirect
+	github.com/pierrec/lz4/v4 v4.1.29 // indirect
 	github.com/randall77/makefat v0.0.0-20260406194835-1b91746796b7 // indirect
 	github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef // indirect
 	golang.org/x/sync v0.22.0 // indirect
