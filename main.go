@@ -30,10 +30,13 @@ type App struct {
 	loading <-chan loadResult // nil when nothing is loading
 	message string            // shown in the middle of the window
 
-	theme       int
-	menuOpen    bool
-	notice      string
-	noticeTicks int
+	theme        int
+	menuOpen     bool
+	menuScroll   int
+	menuDragging bool
+	menuGrab     int
+	notice       string
+	noticeTicks  int
 
 	view  spectrumView
 	peaks []peak
@@ -234,15 +237,20 @@ func (a *App) pick() error {
 }
 
 func (a *App) nextTheme() error {
-	a.setTheme((a.theme + 1) % len(themes))
+	for step := 1; step <= len(themes); step++ {
+		if a.setTheme((a.theme + step) % len(themes)) {
+			break
+		}
+	}
+	a.centerMenu()
 	return nil
 }
 
-func (a *App) setTheme(position int) {
+func (a *App) setTheme(position int) bool {
 	theme := themes[position]
 	if err := useTheme(theme); err != nil {
 		a.show("Broken theme: " + err.Error())
-		return
+		return false
 	}
 	a.theme = position
 	a.view.gradient = nil
@@ -251,6 +259,7 @@ func (a *App) setTheme(position int) {
 	if err := (settings{Theme: theme.Name}).save(); err != nil {
 		a.show("Could not save the theme: " + err.Error())
 	}
+	return true
 }
 
 // updatePicking picks up the file chosen in the open dialog
@@ -411,15 +420,27 @@ func (a *App) Layout(outsideWidth, outsideHeight int) (int, int) {
 }
 
 func main() {
+	var custom []Theme
+	path, loadErr := configPath("themes.json")
+	if loadErr == nil {
+		custom, loadErr = loadThemes(path)
+	}
+	themes = append(themes, custom...)
 	theme := findTheme(loadSettings().Theme)
 	if err := useTheme(themes[theme]); err != nil {
-		log.Fatal(err)
+		theme, loadErr = 0, err
+		if err := useTheme(themes[0]); err != nil {
+			log.Fatal(err)
+		}
 	}
 
 	app := &App{
 		theme:   theme,
 		context: audio.NewContext(playbackRate),
 		glow:    map[string]float64{},
+	}
+	if loadErr != nil {
+		app.show("Theme problem: " + loadErr.Error())
 	}
 	if len(os.Args) > 1 {
 		app.open(os.Args[1])

@@ -15,6 +15,7 @@ type Theme struct {
 	Played     string
 	Unplayed   string
 	Heat       []string
+	custom     bool
 }
 
 var themes = []Theme{

@@ -25,6 +25,7 @@ var (
 	pauseIcon   = loadIcon("pause", 18, true)
 	themeIcon   = loadIcon("palette", 18, false)
 	openIcon    = loadIcon("folder-open", 18, false)
+	plusIcon    = loadIcon("plus", 16, false)
 )
 
 func loadIcon(name string, size int, filled bool) *ebiten.Image {
