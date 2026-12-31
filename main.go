@@ -31,6 +31,7 @@ type App struct {
 	message string            // shown in the middle of the window
 
 	theme       int
+	menuOpen    bool
 	notice      string
 	noticeTicks int
 
@@ -68,7 +69,7 @@ func (a *App) controls() pill {
 			{label: "Forward 5 seconds", key: "Right", icon: forwardIcon, badge: "5", press: a.skipForward},
 		},
 		[]button{
-			{label: "Next theme", key: "T", icon: themeIcon, press: a.nextTheme},
+			{label: "Themes", key: "T for next", icon: themeIcon, press: a.toggleMenu},
 			{label: "Open a song", key: "O", icon: openIcon, press: a.pick},
 		},
 	)
@@ -121,6 +122,9 @@ func (a *App) Update() error {
 	}
 	if a.song == nil {
 		return nil
+	}
+	if a.updateMenu(clicked && !used) {
+		used = true
 	}
 	// A click that hit a button must not also move the song
 	if err := a.updateDrag(clicked && !used); err != nil {
@@ -230,19 +234,23 @@ func (a *App) pick() error {
 }
 
 func (a *App) nextTheme() error {
-	next := (a.theme + 1) % len(themes)
-	if err := useTheme(themes[next]); err != nil {
-		a.show("Broken theme: " + err.Error())
-		return nil
-	}
-	a.theme = next
-	a.view.gradient = nil // it still has the old colors
-	a.show("Theme: " + themes[next].Name)
+	a.setTheme((a.theme + 1) % len(themes))
+	return nil
+}
 
-	if err := (settings{Theme: themes[next].Name}).save(); err != nil {
+func (a *App) setTheme(position int) {
+	theme := themes[position]
+	if err := useTheme(theme); err != nil {
+		a.show("Broken theme: " + err.Error())
+		return
+	}
+	a.theme = position
+	a.view.gradient = nil
+	a.show("Theme : " + theme.Name)
+
+	if err := (settings{Theme: theme.Name}).save(); err != nil {
 		a.show("Could not save the theme: " + err.Error())
 	}
-	return nil
 }
 
 // updatePicking picks up the file chosen in the open dialog
@@ -349,13 +357,14 @@ func (a *App) Draw(screen *ebiten.Image) {
 	if a.noticeTicks > 0 {
 		drawText(screen, a.notice, center, titleHeight+32, brightColor, text.AlignCenter)
 	}
+	a.drawMenu(screen)
 }
 
 func (a *App) drawButtons(screen *ebiten.Image) {
 	mouse := image.Pt(ebiten.CursorPosition())
 	for _, b := range a.buttons() {
 		b.draw(screen, a.glow[b.key])
-		if mouse.In(b.area) && b.icon != nil && a.glow[b.key] == 1 {
+		if mouse.In(b.area) && b.icon != nil && a.glow[b.key] == 1 && !a.menuOpen {
 			b.drawHint(screen)
 		}
 	}
@@ -377,7 +386,9 @@ func (a *App) drawSong(screen *ebiten.Image) {
 
 	spectrumArea, waveArea := a.areas()
 	a.view.draw(screen, spectrumArea)
-	a.view.drawHover(screen, spectrumArea)
+	if !image.Pt(ebiten.CursorPosition()).In(a.themeMenu().area) {
+		a.view.drawHover(screen, spectrumArea)
+	}
 
 	if len(a.peaks) != waveArea.Dx() {
 		a.peaks = findPeaks(a.song.audio.Left, a.song.audio.Right, waveArea.Dx())

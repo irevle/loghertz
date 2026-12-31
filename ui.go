@@ -16,6 +16,7 @@ const (
 	buttonSize = 36
 	buttonGap  = 4
 	groupGap   = 20
+	fullRadius = 1000
 )
 
 // button is something to click. It shows an icon if it has one, or its label
@@ -105,10 +106,10 @@ func (p pill) draw(screen *ebiten.Image) {
 	}
 }
 
-func roundPath(area image.Rectangle) *vector.Path {
+func roundPath(area image.Rectangle, radius float32) *vector.Path {
 	left, top := float32(area.Min.X), float32(area.Min.Y)
 	right, bottom := float32(area.Max.X), float32(area.Max.Y)
-	radius := min(right-left, bottom-top) / 2
+	radius = min(radius, (right-left)/2, (bottom-top)/2)
 
 	path := &vector.Path{}
 	path.MoveTo(left+radius, top)
@@ -121,15 +122,27 @@ func roundPath(area image.Rectangle) *vector.Path {
 }
 
 func fillRound(screen *ebiten.Image, area image.Rectangle, clr color.Color) {
-	options := &vector.DrawPathOptions{AntiAlias: true}
-	options.ColorScale.ScaleWithColor(clr)
-	vector.FillPath(screen, roundPath(area), nil, options)
+	fillCard(screen, area, fullRadius, clr)
 }
 
 func strokeRound(screen *ebiten.Image, area image.Rectangle, clr color.Color) {
+	strokeCard(screen, area, fullRadius, clr)
+}
+
+func fillCard(screen *ebiten.Image, area image.Rectangle, radius float32, clr color.Color) {
 	options := &vector.DrawPathOptions{AntiAlias: true}
 	options.ColorScale.ScaleWithColor(clr)
-	vector.StrokePath(screen, roundPath(area), &vector.StrokeOptions{Width: 1}, options)
+	vector.FillPath(screen, roundPath(area, radius), nil, options)
+}
+
+func strokeCard(screen *ebiten.Image, area image.Rectangle, radius float32, clr color.Color) {
+	options := &vector.DrawPathOptions{AntiAlias: true}
+	options.ColorScale.ScaleWithColor(clr)
+	vector.StrokePath(screen, roundPath(area, radius), &vector.StrokeOptions{Width: 1}, options)
+}
+
+func fillArea(screen *ebiten.Image, area image.Rectangle, clr color.Color) {
+	vector.FillRect(screen, float32(area.Min.X), float32(area.Min.Y), float32(area.Dx()), float32(area.Dy()), clr, false)
 }
 
 // middle returns the center of an area.
