@@ -103,7 +103,7 @@ func (a *App) progress() float64 {
 func (a *App) open(path string) {
 	name, loading := loadPath(path)
 	a.loading = loading
-	a.message = "Loading " + name + "..."
+	a.message = "Loading " + displayName(name) + "..."
 }
 
 func (a *App) Update() error {
@@ -268,7 +268,7 @@ func (a *App) updateLoading() {
 			a.show(err.Error())
 		} else {
 			a.loading = loading
-			a.message = "Loading " + name + "..."
+			a.message = "Loading " + displayName(name) + "..."
 		}
 	}
 

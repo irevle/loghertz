@@ -34,3 +34,31 @@ func TestShorten(t *testing.T) {
 		}
 	}
 }
+
+func TestFontHasEveryLanguage(t *testing.T) {
+	sources := []*text.GoTextFaceSource{geist, japanese, korean, chinese}
+	for language, sample := range map[string]string{
+		"Japanese":            "【夜に駆ける】テスト",
+		"Korean":              "봄날 한국어 뷁",
+		"Simplified Chinese":  "听妈妈的话 简体",
+		"Traditional Chinese": "聽媽媽的話 繁體",
+	} {
+		for _, letter := range sample {
+			found := false
+			for _, source := range sources {
+				face := &text.GoTextFace{Source: source, Size: 13}
+				glyphs := text.AppendGlyphs(nil, string(letter), face, nil)
+				found = found || (len(glyphs) > 0 && glyphs[0].GID != 0) || letter == ' '
+			}
+			if !found {
+				t.Errorf("%s: no font has %q", language, letter)
+			}
+		}
+	}
+}
+
+func TestDisplayName(t *testing.T) {
+	if got := displayName("est!\u29f8BlackY \u29f9 a.mp3"); got != `est!/BlackY \ a.mp3` {
+		t.Errorf("got %q", got)
+	}
+}

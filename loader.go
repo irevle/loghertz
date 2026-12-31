@@ -41,7 +41,7 @@ func load(name string, read func() ([]byte, error)) <-chan loadResult {
 			done <- loadResult{err: err}
 			return
 		}
-		done <- loadResult{song: &song{name: name, audio: decoded, pcm: interleave(decoded)}}
+		done <- loadResult{song: &song{name: displayName(name), audio: decoded, pcm: interleave(decoded)}}
 	}()
 	return done
 }
@@ -105,6 +105,7 @@ func pickFile() <-chan pickResult {
 			err = nil
 		}
 		done <- pickResult{path: path, err: err}
+
 	}()
 	return done
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
@@ -158,4 +159,10 @@ func shorten(name string, width float64, font text.Face) string {
 func formatTime(seconds float64) string {
 	whole := int(seconds)
 	return fmt.Sprintf("%d:%02d", whole/60, whole%60)
+}
+
+var lookalikes = strings.NewReplacer("\u29f8", "/", "\u29f9", "\\")
+
+func displayName(name string) string {
+	return lookalikes.Replace(name)
 }
