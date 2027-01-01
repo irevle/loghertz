@@ -31,7 +31,18 @@ Everything has a button too, except jumping to the next theme.
 There are five presets built in. To make your own, press + in the theme menu. It copies
 the current theme, and you change the colors from there. They save as you go.
 
-## Running it
+## Download
+
+Get it from the [releases page](https://github.com/irevle/loghertz/releases/latest),
+unpack it and run `loghertz`. There's nothing to install.
+
+Windows may warn you that it doesn't know the app, because I haven't paid to
+have it signed. Click "More info", then "Run anyway".
+
+> [!IMPORTANT]
+> On Linux, the open dialog needs `zenity` installed.
+
+## Building it yourself
 
 You need [Go](https://go.dev/dl/) 1.27.5 or newer.
 
@@ -42,9 +53,6 @@ go run .
 ```
 
 You can also give it a file: `go run . song.flac`
-
-> [!IMPORTANT]
-> On Linux, the open dialog needs `zenity` installed.
 
 ## Known problems
 

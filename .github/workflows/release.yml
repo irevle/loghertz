@@ -1,0 +1,54 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: 0
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Test
+        run: go vet ./... && go test ./...
+
+      - name: Build
+        run: |
+          mkdir -p dist/loghertz-windows dist/loghertz-linux
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui" -o dist/loghertz-windows/loghertz.exe .
+          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o dist/loghertz-linux/loghertz .
+
+      # The app contains other people's work, and their licenses have to come along.
+      - name: Collect licenses
+        run: |
+          for system in windows linux; do
+            folder=dist/loghertz-$system/licenses
+            mkdir -p $folder/fonts $folder/icons $folder/go
+            cp LICENSE $folder/loghertz.txt
+            cp fonts/*LICENSE* $folder/fonts
+            cp icons/LICENSE $folder/icons
+            cp "$(go env GOROOT)/LICENSE" $folder/go
+            GOOS=$system go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{{end}}' . | sort -u |
+              while read -r module source; do
+                mkdir -p "$folder/$module"
+                find "$source" -maxdepth 1 \( -iname '*license*' -o -iname 'notice*' \) -exec cp -r {} "$folder/$module" \;
+              done
+          done
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          zip -r loghertz-windows.zip loghertz-windows
+          tar -czf loghertz-linux.tar.gz loghertz-linux
+          gh release create "$GITHUB_REF_NAME" --title "Loghertz $GITHUB_REF_NAME" --generate-notes loghertz-windows.zip loghertz-linux.tar.gz
