@@ -62,3 +62,22 @@ func TestDamagedThemesAreKept(t *testing.T) {
 		t.Errorf("the damaged file was not kept: %q, %v", kept, err)
 	}
 }
+
+func TestRenameTheme(t *testing.T) {
+	keepThemes(t)
+	themes = append(themes, copyTheme(themes[0]))
+	last := len(themes) - 1
+
+	if err := renameTheme("Custom 1", "夜 Night"); err != nil || themes[last].Name != "夜 Night" {
+		t.Errorf("got name %q, %v", themes[last].Name, err)
+	}
+	if err := renameTheme("夜 Night", "Ocean"); err == nil {
+		t.Error("two themes can't have the same name")
+	}
+	if renameTheme("Sunset", "Mine"); themes[0].Name != "Sunset" {
+		t.Error("a built-in theme was renamed")
+	}
+	if renameTheme("夜 Night", ""); themes[last].Name != "夜 Night" {
+		t.Error("an empty name was accepted")
+	}
+}

@@ -28,6 +28,7 @@ var (
 	plusIcon      = loadIcon("plus", 16, false)
 	pencilIcon    = loadIcon("pencil", 14, false)
 	backArrowIcon = loadIcon("chevron-left", 18, false)
+	trashIcon     = loadIcon("trash", 16, false)
 )
 
 func loadIcon(name string, size int, filled bool) *ebiten.Image {

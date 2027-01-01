@@ -76,3 +76,41 @@ func (a *App) saveCustom() {
 		a.show("Could not save your themes: " + err.Error())
 	}
 }
+
+func (a *App) finishRename() {
+	if err := renameTheme(themes[a.theme].Name, a.edit.name.close()); err != nil {
+		a.show(err.Error())
+		return
+	}
+	a.saveCustom()
+	a.rememberTheme()
+}
+
+func renameTheme(old, name string) error {
+	if name == old {
+		return nil
+	}
+	if name == "" {
+		return errors.New("a theme needs a name")
+	}
+	if slices.ContainsFunc(themes, func(t Theme) bool { return t.Name == name }) {
+		return fmt.Errorf("there already is a theme called %s", name)
+	}
+	for i := range themes {
+		if themes[i].custom && themes[i].Name == old {
+			themes[i].Name = name
+			return nil
+		}
+	}
+	return nil
+}
+
+func (a *App) deleteTheme() {
+	pos := a.theme
+	themes = slices.Delete(themes, pos, pos+1)
+	// skip broken ones
+	for pos--; !a.setTheme(pos); pos-- {
+	}
+	a.saveCustom()
+	a.centerMenu()
+}

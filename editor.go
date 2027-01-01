@@ -20,11 +20,12 @@ const (
 
 // state of color editor
 type editor struct {
-	open bool
-	slot int
-	pick hsv
-	drag dragTarget
-
+	open      bool
+	slot      int
+	pick      hsv
+	drag      dragTarget
+	name      textBox
+	asking    bool
 	square    *ebiten.Image
 	squareHue float64
 }
@@ -42,6 +43,10 @@ var slotLabels = []string{"Background", "Text", "Played", "Not played"}
 type editorPanel struct {
 	area     image.Rectangle
 	back     image.Rectangle
+	name     image.Rectangle
+	trash    image.Rectangle
+	cancel   image.Rectangle
+	confirm  image.Rectangle
 	swatches []image.Rectangle
 	square   image.Rectangle
 	hue      image.Rectangle
@@ -68,6 +73,11 @@ func newEditorPanel(button image.Rectangle, heatCount, windowWidth int) editorPa
 	var p editorPanel
 	p.area = image.Rect(left, top, left+menuWidth, bottom)
 	p.back = image.Rect(left+6, top+6, left+34, top+34)
+	p.trash = image.Rect(p.area.Max.X-34, top+6, p.area.Max.X-6, top+34)
+	p.name = image.Rect(p.back.Max.X+2, top+6, p.trash.Min.X-2, top+34)
+
+	p.cancel = image.Rect(p.area.Max.X-68, top+6, p.area.Max.X-8, top+34)
+	p.confirm = p.cancel.Sub(image.Pt(66, 0))
 	x, right := left+margin, left+menuWidth-margin
 	y := top + header + heatLabel
 	for i := range heatCount {
@@ -103,7 +113,11 @@ func (a *App) closeEditor() {
 	if a.edit.drag != dragNothing {
 		a.saveCustom()
 	}
+	if a.edit.name.active {
+		a.finishRename()
+	}
 	a.edit.drag = dragNothing
+	a.edit.asking = false
 	a.edit.open = false
 }
 
@@ -128,20 +142,46 @@ func (a *App) applyPick() {
 }
 
 func (a *App) updateEditor(clicked bool) (used bool) {
-	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+	mouse := image.Pt(ebiten.CursorPosition())
+	panel := a.editorPanel()
+	if a.edit.asking {
+		return a.updateQuestion(clicked, panel, mouse)
+	}
+
+	if a.edit.name.active {
+		result, err := a.edit.name.update()
+		if err != nil {
+			a.show("Typing does not work: " + err.Error())
+		}
+		switch {
+		case result == typingCanceled || err != nil:
+			a.edit.name.close()
+			return clicked
+		case result == typingDone:
+			a.finishRename()
+			return clicked
+		case clicked && !mouse.In(panel.name):
+			a.finishRename() // and let the click do its job below
+		}
+	} else if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		a.closeEditor()
 		a.centerMenu()
 		return clicked
 	}
 
-	mouse := image.Pt(ebiten.CursorPosition())
-	panel := a.editorPanel()
 	if clicked {
 		switch {
 		case mouse.In(panel.back):
 			a.closeEditor()
 			a.centerMenu()
 			return true
+		case mouse.In(panel.trash):
+			a.edit.asking = true
+			return true
+		case mouse.In(panel.name):
+			if !a.edit.name.active {
+				a.edit.name.open(themes[a.theme].Name, panel.name)
+			}
 		case mouse.In(panel.square):
 			a.edit.drag = dragSquare
 		case mouse.In(panel.hue.Inset(-4)):
@@ -161,10 +201,27 @@ func (a *App) updateEditor(clicked bool) (used bool) {
 	if a.edit.drag != dragNothing {
 		a.dragPick(panel, mouse)
 	}
-	for _, area := range append(panel.swatches, panel.back) {
+	for _, area := range append(panel.swatches, panel.back, panel.name, panel.trash) {
 		if mouse.In(area) {
 			ebiten.SetCursorShape(ebiten.CursorShapePointer)
 		}
+	}
+	return clicked
+}
+
+// updateQuestion waits for an answer to "Delete theme?"
+func (a *App) updateQuestion(clicked bool, panel editorPanel, mouse image.Point) (used bool) {
+	if mouse.In(panel.cancel) || mouse.In(panel.confirm) {
+		ebiten.SetCursorShape(ebiten.CursorShapePointer)
+	}
+	switch {
+	case inpututil.IsKeyJustPressed(ebiten.KeyEscape), clicked && mouse.In(panel.cancel):
+		a.edit.asking = false
+	case clicked && mouse.In(panel.confirm):
+		a.deleteTheme()
+	case clicked && !mouse.In(panel.area):
+		a.closeEditor()
+		a.menuOpen = false
 	}
 	return clicked
 }
@@ -197,12 +254,11 @@ func (a *App) drawEditor(screen *ebiten.Image) {
 	fillCard(screen, panel.area, menuRadius, fade(inkColor, 14))
 	strokeCard(screen, panel.area, menuRadius, fade(inkColor, 50))
 
-	if image.Pt(ebiten.CursorPosition()).In(panel.back) {
-		fillCard(screen, panel.back, 8, fade(inkColor, 30))
+	if a.edit.asking {
+		drawQuestion(screen, panel)
+	} else {
+		a.drawHeader(screen, panel)
 	}
-	drawIcon(screen, backArrowIcon, panel.back, inkColor)
-	name := shorten(theme.Name, menuWidth-60, labelFont)
-	drawText(screen, name, float64(panel.back.Max.X+6), float64(panel.area.Min.Y+9), inkColor, text.AlignStart)
 
 	x := float64(panel.square.Min.X)
 	faint := fade(inkColor, 150)
@@ -222,6 +278,45 @@ func (a *App) drawEditor(screen *ebiten.Image) {
 		}
 	}
 	a.drawPicker(screen, panel)
+}
+
+func (a *App) drawHeader(screen *ebiten.Image, panel editorPanel) {
+	mouse := image.Pt(ebiten.CursorPosition())
+	for _, area := range []image.Rectangle{panel.back, panel.name, panel.trash} {
+		if mouse.In(area) {
+			fillCard(screen, area, 8, fade(inkColor, 30))
+		}
+	}
+	drawIcon(screen, backArrowIcon, panel.back, inkColor)
+	drawIcon(screen, trashIcon, panel.trash, inkColor)
+
+	if a.edit.name.active {
+		a.edit.name.draw(screen)
+		return
+	}
+	pencil := image.Rect(panel.name.Max.X-26, panel.name.Min.Y, panel.name.Max.X, panel.name.Max.Y)
+	drawIcon(screen, pencilIcon, pencil, fade(inkColor, 150))
+	name := shorten(themes[a.theme].Name, float64(panel.name.Dx()-36), labelFont)
+	drawText(screen, name, float64(panel.name.Min.X+8), float64(panel.name.Min.Y+3), inkColor, text.AlignStart)
+}
+
+func drawQuestion(screen *ebiten.Image, panel editorPanel) {
+	drawText(screen, "Delete theme?", float64(panel.square.Min.X), float64(panel.confirm.Min.Y+3), inkColor, text.AlignStart)
+
+	mouse := image.Pt(ebiten.CursorPosition())
+	red := color.RGBA{215, 55, 60, 255}
+	if mouse.In(panel.confirm) {
+		red = color.RGBA{235, 80, 85, 255}
+	}
+	fillCard(screen, panel.confirm, 8, red)
+	drawCentered(screen, "Delete", labelFont, panel.confirm, color.RGBA{255, 255, 255, 255})
+
+	alpha := uint8(24)
+	if mouse.In(panel.cancel) {
+		alpha = 50
+	}
+	fillCard(screen, panel.cancel, 8, fade(inkColor, alpha))
+	drawCentered(screen, "Cancel", labelFont, panel.cancel, inkColor)
 }
 
 func (a *App) drawPicker(screen *ebiten.Image, panel editorPanel) {

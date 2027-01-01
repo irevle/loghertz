@@ -15,7 +15,14 @@ func TestEditorFitsInWindow(t *testing.T) {
 		if !panel.area.In(image.Rectangle{Max: size}) || panel.area.Overlaps(button) {
 			t.Errorf("%v window: bad place for the editor: %v", size, panel.area)
 		}
-		parts := append([]image.Rectangle{panel.back, panel.square, panel.hue}, panel.swatches...)
+
+		if panel.cancel.Overlaps(panel.confirm) || !panel.cancel.In(panel.area) || !panel.confirm.In(panel.area) {
+			t.Errorf("%v window: bad place for Cancel or Delete", size)
+		}
+		if panel.confirm.Overlaps(panel.trash) {
+			t.Errorf("%v window: a double-click on the trash would delete", size)
+		}
+		parts := append([]image.Rectangle{panel.back, panel.name, panel.trash, panel.square, panel.hue}, panel.swatches...)
 		for i, part := range parts {
 			if part.Empty() || !part.In(panel.area) {
 				t.Errorf("%v window: part %d is outside the editor: %v", size, i, part)

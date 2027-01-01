@@ -146,6 +146,9 @@ func (a *App) Update() error {
 
 // updateKeys handles the keyboard shortcuts.
 func (a *App) updateKeys() error {
+	if a.edit.name.active {
+		return nil // the keys are for typing a name
+	}
 	shortcuts := map[ebiten.Key]func() error{
 		ebiten.KeyO: a.pick,
 		ebiten.KeyT: a.nextTheme,
@@ -258,10 +261,15 @@ func (a *App) setTheme(position int) bool {
 	a.view.gradient = nil
 	a.show("Theme : " + theme.Name)
 
-	if err := (settings{Theme: theme.Name}).save(); err != nil {
+	a.rememberTheme()
+	return true
+}
+
+// rememberTheme saves which theme to start with next time
+func (a *App) rememberTheme() {
+	if err := (settings{Theme: themes[a.theme].Name}).save(); err != nil {
 		a.show("Could not save the theme: " + err.Error())
 	}
-	return true
 }
 
 // updatePicking picks up the file chosen in the open dialog
