@@ -5,9 +5,6 @@ are, and what notes they land on.
 
 ![Loghertz showing a song's spectrum and waveform](images/screenshot.png)
 
-I made this for a friend who composes music and wanted to study how other
-songs sound.
-
 The big graph is the spectrum at the current moment, low notes on the left and
 high notes on the right. Point your cursor at it to read the frequency, the nearest note and
 the level. The strip under it is the whole song. Drag it to move around.
