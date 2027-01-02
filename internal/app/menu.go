@@ -90,6 +90,9 @@ func (a *App) buttonArea(icon *ebiten.Image) image.Rectangle {
 }
 
 func (a *App) panelArea() image.Rectangle {
+	if a.viewsOpen {
+		return a.viewsPanel().area
+	}
 	if a.sound.open {
 		return a.soundPanel().area
 	}
@@ -102,6 +105,7 @@ func (a *App) panelArea() image.Rectangle {
 func (a *App) toggleMenu() error {
 	a.closeEditor()
 	a.closeSound()
+	a.viewsOpen = false
 	a.menuOpen = !a.menuOpen
 	a.menuDragging = false
 	a.centerMenu()

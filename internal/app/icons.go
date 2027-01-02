@@ -32,6 +32,8 @@ var (
 	backArrowIcon = loadIcon("chevron-left", 18, false)
 	trashIcon     = loadIcon("trash", 16, false)
 	resetIcon     = loadIcon("rotate-ccw", 14, false)
+	viewsIcon     = loadIcon("eye", 18, false)
+	checkIcon     = loadIcon("check", 14, false)
 )
 
 func loadIcon(name string, size int, filled bool) *ebiten.Image {

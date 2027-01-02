@@ -67,6 +67,7 @@ func (a *App) toggleSound() error {
 	}
 	a.closeEditor()
 	a.menuOpen = false
+	a.viewsOpen = false
 	a.sound.open = true
 	return nil
 }

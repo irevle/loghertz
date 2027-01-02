@@ -39,6 +39,7 @@ type App struct {
 	menuGrab     int
 	edit         editor
 	sound        soundSettings
+	viewsOpen    bool
 	notice       string
 	noticeTicks  int
 
@@ -56,16 +57,8 @@ type App struct {
 	dragAt   float64
 }
 
-// splits the space between the title and the controls: spectrum on top, then
-// the oscilloscope, and the waveform strip below
 func (a *App) areas() (spectrumArea, scopeArea, waveArea image.Rectangle) {
-	top := titleHeight
-	bottom := max(a.height-controlsHeight, top)
-	scopeTop := top + (bottom-top)/2
-	waveTop := top + (bottom-top)*3/4
-	return image.Rect(0, top, a.width, scopeTop),
-		image.Rect(0, scopeTop, a.width, waveTop),
-		image.Rect(0, waveTop, a.width, bottom)
+	return splitAreas(a.settings, a.width, a.height)
 }
 
 // bar at bottom
@@ -77,15 +70,18 @@ func (a *App) controls() pill {
 	return newPill(
 		image.Pt(a.width/2, a.height-controlsHeight/2),
 		[]button{
+			{label: "Open a song", key: "O", icon: openIcon, press: a.pick},
+		},
+		[]button{
 			{label: "Restart", key: "R", icon: restartIcon, press: a.restart},
 			{label: "Back 5 seconds", key: "Left", icon: backIcon, badge: "5", press: a.skipBack},
 			play,
 			{label: "Forward 5 seconds", key: "Right", icon: forwardIcon, badge: "5", press: a.skipForward},
 		},
 		[]button{
-			{label: "Themes", key: "T for next", icon: themeIcon, press: a.toggleMenu},
+			{label: "Views", key: "V", icon: viewsIcon, press: a.toggleViews},
 			{label: "Visual offset", key: "D", icon: soundIcon, press: a.toggleSound},
-			{label: "Open a song", key: "O", icon: openIcon, press: a.pick},
+			{label: "Themes", key: "T for next", icon: themeIcon, press: a.toggleMenu},
 		},
 	)
 }
@@ -125,7 +121,7 @@ func (a *App) Update() error {
 	if a.song == nil {
 		return nil
 	}
-	if a.updateMenu(clicked && !used) || a.updateSound(clicked && !used) {
+	if a.updateMenu(clicked && !used) || a.updateSound(clicked && !used) || a.updateViews(clicked && !used) {
 		used = true
 	}
 	// A click that hit a button must not also move the song
@@ -136,6 +132,9 @@ func (a *App) Update() error {
 	tick := 1 / float64(ebiten.TPS())
 	a.lag = nextLag(a.lag, float64(a.settings.SoundDelay)/1000, tick, a.player.IsPlaying())
 	spectrumArea, _, _ := a.areas()
+	if spectrumArea.Empty() {
+		return nil
+	}
 	left, right := a.song.audio.Left, a.song.audio.Right
 	center := int(a.progress() * float64(len(left)))
 	bins := a.analyzer.Measure(left, right, center)
@@ -157,6 +156,7 @@ func (a *App) updateKeys() error {
 		shortcuts[ebiten.KeySpace] = a.togglePlay
 		shortcuts[ebiten.KeyD] = a.toggleSound
 		shortcuts[ebiten.KeyR] = a.restart
+		shortcuts[ebiten.KeyV] = a.toggleViews
 		shortcuts[ebiten.KeyArrowLeft] = a.skipBack
 		shortcuts[ebiten.KeyArrowRight] = a.skipForward
 	}
@@ -224,6 +224,7 @@ func (a *App) Draw(screen *ebiten.Image) {
 	}
 	a.drawMenu(screen)
 	a.drawSound(screen)
+	a.drawViews(screen)
 }
 
 func (a *App) drawButtons(screen *ebiten.Image) {
@@ -259,7 +260,9 @@ func (a *App) drawSong(screen *ebiten.Image) {
 	center := int(a.progress() * float64(len(a.song.audio.Left)))
 	a.scope.draw(screen, scopeArea, a.song.audio, center)
 
-	if !waveArea.Empty() {
+	if a.settings.HideWaveform {
+		drawSeekLine(screen, waveArea, a.progress())
+	} else if !waveArea.Empty() {
 		if a.waveform == nil || a.waveform.Bounds().Size() != waveArea.Size() {
 			peaks := findPeaks(a.song.audio.Left, a.song.audio.Right, waveArea.Dx())
 			a.waveform = makeWaveform(waveArea.Size(), peaks)

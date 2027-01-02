@@ -3,11 +3,11 @@
 Open a song and see what's in it: which frequencies are playing, how loud they
 are, and what notes they land on.
 
-![Loghertz showing a song's spectrum and waveform](images/screenshot.png)
+![Loghertz showing a song's spectrum, oscilloscope, and waveform](images/screenshot.png)
 
-The big graph is the spectrum at the current moment, low notes on the left and
-high notes on the right. Point your cursor at it to read the frequency, the nearest note and
-the level. The strip under it is the whole song. Drag it to move around.
+Point at the spectrum to read the frequency, the nearest note and the level.
+Drag the waveform to move through the song. The eye button shows or hides each
+view.
 
 It opens WAV, FLAC and MP3.
 
@@ -23,6 +23,7 @@ Shortcuts are listed below.
 | R            | back to the start |
 | T            | next theme        |
 | D            | visual offset     |
+| V            | views             |
 
 ## Themes
 

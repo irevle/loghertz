@@ -10,9 +10,9 @@ import (
 )
 
 const (
-	scopeSeconds = 1.0 / 30 // how much sound the oscilloscope shows
+	scopeSeconds = 1.0 / 20 // how much sound the oscilloscope shows
 	lowestNote   = 40       // in Hz, the lowest note it can hold still
-	smoothRate   = 12000    // lower is smoother, but hides more treble
+	smoothRate   = 16000    // lower is smoother, but hides more treble
 )
 
 // the oscilloscope remembers the last wave it showed so the next one can line up with it

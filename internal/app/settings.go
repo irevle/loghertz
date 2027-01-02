@@ -9,8 +9,9 @@ import (
 const maxDelay = 5000
 
 type settings struct {
-	Theme      string
-	SoundDelay int
+	Theme                                 string
+	SoundDelay                            int
+	HideSpectrum, HideScope, HideWaveform bool
 }
 
 // configPath is a file in ~/.config/loghertz on Linux, and in the matching
