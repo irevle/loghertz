@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/audio"
 	"github.com/irevle/loghertz/internal/audiofile"
 	"github.com/ncruces/zenity"
@@ -108,4 +109,61 @@ func pickFile() <-chan pickResult {
 
 	}()
 	return done
+}
+
+// pick shows the open dialog, unless it is already open
+func (a *App) pick() error {
+	if a.picking == nil {
+		a.picking = pickFile()
+	}
+	return nil
+}
+
+// updatePicking picks up the file chosen in the open dialog
+func (a *App) updatePicking() {
+	select {
+	case result := <-a.picking:
+		a.picking = nil
+		if result.err != nil {
+			a.show("Could not show the open dialog: " + result.err.Error())
+		} else if result.path != "" {
+			a.open(result.path)
+		}
+	default:
+		// The dialog is still open, or was never opened.
+	}
+}
+
+func (a *App) open(path string) {
+	name, loading := loadPath(path)
+	a.loading = loading
+	a.message = "Loading " + displayName(name) + "..."
+}
+
+// updateLoading starts loading dropped files and picks up finished ones
+func (a *App) updateLoading() {
+	if files := ebiten.DroppedFiles(); files != nil {
+		name, loading, err := loadDropped(files)
+		if err != nil {
+			a.show(err.Error())
+		} else {
+			a.loading = loading
+			a.message = "Loading " + displayName(name) + "..."
+		}
+	}
+
+	select {
+	case result := <-a.loading:
+		a.loading = nil
+		a.message = ""
+		err := result.err
+		if err == nil {
+			err = a.play(result.song)
+		}
+		if err != nil {
+			a.show("Could not open it: " + err.Error())
+		}
+	default:
+		// Still loading, or nothing to load
+	}
 }

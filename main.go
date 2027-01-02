@@ -4,7 +4,6 @@ import (
 	"image"
 	"log"
 	"os"
-	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/audio"
@@ -16,7 +15,6 @@ import (
 const (
 	titleHeight    = 32
 	controlsHeight = 64
-	skipSeconds    = 5
 )
 
 type App struct {
@@ -95,20 +93,6 @@ func (a *App) buttons() []button {
 		area:  image.Rect(center-80, top, center+80, top+40),
 		press: a.pick,
 	}}
-}
-
-// how far into the song the white line is, from 0 to 1
-func (a *App) progress() float64 {
-	if a.dragging {
-		return a.dragAt
-	}
-	return min(a.player.Position().Seconds()/a.song.audio.Seconds(), 1)
-}
-
-func (a *App) open(path string) {
-	name, loading := loadPath(path)
-	a.loading = loading
-	a.message = "Loading " + displayName(name) + "..."
 }
 
 func (a *App) Update() error {
@@ -195,171 +179,10 @@ func (a *App) updateButtons(clicked bool) (used bool, err error) {
 	return false, nil
 }
 
-func (a *App) togglePlay() error {
-	if a.player.IsPlaying() {
-		a.player.Pause()
-		return nil
-	}
-	// at the end of the song there is nothing left to play, start over
-	if a.atEnd() {
-		return a.restart()
-	}
-	a.player.Play()
-	return nil
-}
-
-func (a *App) restart() error {
-	ended := a.atEnd()
-	if err := a.player.Rewind(); err != nil {
-		return err
-	}
-	if ended {
-		a.player.Play()
-	}
-	return nil
-}
-
-func (a *App) atEnd() bool {
-	return a.song.audio.Seconds()-a.player.Position().Seconds() < 0.05
-}
-
-func (a *App) skipBack() error    { return a.skip(-skipSeconds) }
-func (a *App) skipForward() error { return a.skip(skipSeconds) }
-
-func (a *App) skip(seconds float64) error {
-	target := a.player.Position().Seconds() + seconds
-	target = min(max(target, 0), a.song.audio.Seconds())
-	return a.player.SetPosition(time.Duration(target * float64(time.Second)))
-}
-
-// pick shows the open dialog, unless it is already open
-func (a *App) pick() error {
-	if a.picking == nil {
-		a.picking = pickFile()
-	}
-	return nil
-}
-
-func (a *App) nextTheme() error {
-	for step := 1; step <= len(themes); step++ {
-		if a.setTheme((a.theme + step) % len(themes)) {
-			break
-		}
-	}
-	a.centerMenu()
-	return nil
-}
-
-func (a *App) setTheme(position int) bool {
-	a.closeEditor()
-	theme := themes[position]
-	if err := useTheme(theme); err != nil {
-		a.show("Broken theme: " + err.Error())
-		return false
-	}
-	a.theme = position
-	a.view.gradient = nil
-	a.show("Theme : " + theme.Name)
-
-	a.rememberTheme()
-	return true
-}
-
-// rememberTheme saves which theme to start with next time
-func (a *App) rememberTheme() {
-	if err := (settings{Theme: themes[a.theme].Name}).save(); err != nil {
-		a.show("Could not save the theme: " + err.Error())
-	}
-}
-
-// updatePicking picks up the file chosen in the open dialog
-func (a *App) updatePicking() {
-	select {
-	case result := <-a.picking:
-		a.picking = nil
-		if result.err != nil {
-			a.show("Could not show the open dialog: " + result.err.Error())
-		} else if result.path != "" {
-			a.open(result.path)
-		}
-	default:
-		// The dialog is still open, or was never opened.
-	}
-}
-
-// updateLoading starts loading dropped files and picks up finished ones
-func (a *App) updateLoading() {
-	if files := ebiten.DroppedFiles(); files != nil {
-		name, loading, err := loadDropped(files)
-		if err != nil {
-			a.show(err.Error())
-		} else {
-			a.loading = loading
-			a.message = "Loading " + displayName(name) + "..."
-		}
-	}
-
-	select {
-	case result := <-a.loading:
-		a.loading = nil
-		a.message = ""
-		err := result.err
-		if err == nil {
-			err = a.play(result.song)
-		}
-		if err != nil {
-			a.show("Could not open it: " + err.Error())
-		}
-	default:
-		// Still loading, or nothing to load
-	}
-}
-
-// play switches to a newly loaded song
-func (a *App) play(s *song) error {
-	player, err := s.newPlayer(a.context)
-	if err != nil {
-		return err
-	}
-	if a.player != nil {
-		a.player.PauseAndStopReading()
-	}
-
-	a.song = s
-	a.player = player
-	a.analyzer = spectrum.New(s.audio.SampleRate)
-	a.view = spectrumView{}
-	a.peaks = nil
-	a.dragging = false
-	ebiten.SetWindowTitle(s.name + " - Loghertz")
-	player.Play()
-	return nil
-}
-
 // show puts a short message on screen for a few seconds
 func (a *App) show(notice string) {
 	a.notice = notice
 	a.noticeTicks = 4 * ebiten.TPS()
-}
-
-// updateDrag moves the white line while dragging and seeks once on release
-func (a *App) updateDrag(clicked bool) error {
-	_, waveArea := a.areas()
-	mouse := image.Pt(ebiten.CursorPosition())
-
-	if clicked && mouse.In(waveArea) {
-		a.dragging = true
-	}
-	if !a.dragging {
-		return nil
-	}
-
-	a.dragAt = min(max(float64(mouse.X)/float64(a.width), 0), 1)
-	if ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
-		return nil
-	}
-	a.dragging = false
-	return a.player.SetPosition(time.Duration(a.dragAt * a.song.audio.Seconds() * float64(time.Second)))
 }
 
 func (a *App) Draw(screen *ebiten.Image) {

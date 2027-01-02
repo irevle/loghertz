@@ -120,3 +120,35 @@ func findTheme(name string) int {
 	}
 	return 0
 }
+
+func (a *App) nextTheme() error {
+	for step := 1; step <= len(themes); step++ {
+		if a.setTheme((a.theme + step) % len(themes)) {
+			break
+		}
+	}
+	a.centerMenu()
+	return nil
+}
+
+func (a *App) setTheme(position int) bool {
+	a.closeEditor()
+	theme := themes[position]
+	if err := useTheme(theme); err != nil {
+		a.show("Broken theme: " + err.Error())
+		return false
+	}
+	a.theme = position
+	a.view.gradient = nil
+	a.show("Theme : " + theme.Name)
+
+	a.rememberTheme()
+	return true
+}
+
+// rememberTheme saves which theme to start with next time
+func (a *App) rememberTheme() {
+	if err := (settings{Theme: themes[a.theme].Name}).save(); err != nil {
+		a.show("Could not save the theme: " + err.Error())
+	}
+}
