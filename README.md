@@ -63,4 +63,4 @@ You can also give it a file: `go run . song.flac`
 ## License
 
 [MIT](LICENSE). The Geist and Noto Sans fonts and the Lucide icons have their
-own licenses, in `fonts/` and `icons/`.
+own licenses, in `internal/app/fonts/` and `internal/app/icons/`.

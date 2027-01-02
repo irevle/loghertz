@@ -34,8 +34,8 @@ jobs:
             folder=dist/loghertz-$system/licenses
             mkdir -p $folder/fonts $folder/icons $folder/go
             cp LICENSE $folder/loghertz.txt
-            cp fonts/*LICENSE* $folder/fonts
-            cp icons/LICENSE $folder/icons
+            cp internal/app/fonts/*LICENSE* $folder/fonts
+            cp internal/app/icons/LICENSE $folder/icons
             cp "$(go env GOROOT)/LICENSE" $folder/go
             GOOS=$system go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{{end}}' . | sort -u |
               while read -r module source; do
