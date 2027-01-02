@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
@@ -95,28 +94,12 @@ func (v *spectrumView) drawShape(screen *ebiten.Image, area image.Rectangle) {
 	v.drawPeaks(screen, area)
 }
 
-// draws the thin line on top. Solid in the middle and fades out above and below
+// drawPeaks draws the thin line on top
 func (v *spectrumView) drawPeaks(screen *ebiten.Image, area image.Rectangle) {
-	edge := peakColor
-	edge.A = 0
 	v.shape.clear()
-	for i, db := range v.peaks {
-		x, y := float32(area.Min.X+i)+0.5, levelY(area, db)
-		before := levelY(area, v.peaks[max(i-1, 0)])
-		after := levelY(area, v.peaks[min(i+1, len(v.peaks)-1)])
-
-		// Steep parts have to be taller to look equally thick.
-		slope := max(math.Abs(float64(y-before)), math.Abs(float64(after-y)))
-		reach := float32(math.Hypot(1, slope))
-
-		n := len(v.shape.corners)
-		v.shape.add(x, y-reach, 1, 1, edge)
-		v.shape.add(x, y, 1, 1, peakColor)
-		v.shape.add(x, y+reach, 1, 1, edge)
-		if i > 0 {
-			v.shape.join(n-3, n-2, n, n+1)
-			v.shape.join(n-2, n-1, n+1, n+2)
-		}
+	for i := 1; i < len(v.peaks); i++ {
+		x := float32(area.Min.X+i) + 0.5
+		v.shape.line(x-1, levelY(area, v.peaks[i-1]), x, levelY(area, v.peaks[i]), peakColor)
 	}
 	v.shape.draw(screen, whitePicture)
 }

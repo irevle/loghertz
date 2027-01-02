@@ -2,6 +2,7 @@ package app
 
 import (
 	"image/color"
+	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -36,4 +37,23 @@ func (m *mesh) join(leftTop, leftBottom, rightTop, rightBottom int) {
 
 func (m *mesh) draw(screen, picture *ebiten.Image) {
 	screen.DrawTriangles32(m.corners, m.order, picture, nil)
+}
+
+func (m *mesh) line(x1, y1, x2, y2 float32, clr color.NRGBA) {
+	const reach = 1
+
+	length := float32(math.Hypot(float64(x2-x1), float64(y2-y1)))
+	sideX, sideY := -(y2-y1)/length*reach, (x2-x1)/length*reach
+	edge := clr
+	edge.A = 0
+
+	n := len(m.corners)
+	m.add(x1-sideX, y1-sideY, 1, 1, edge)
+	m.add(x1, y1, 1, 1, clr)
+	m.add(x1+sideX, y1+sideY, 1, 1, edge)
+	m.add(x2-sideX, y2-sideY, 1, 1, edge)
+	m.add(x2, y2, 1, 1, clr)
+	m.add(x2+sideX, y2+sideY, 1, 1, edge)
+	m.join(n, n+1, n+3, n+4)
+	m.join(n+1, n+2, n+4, n+5)
 }
