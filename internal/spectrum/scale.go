@@ -65,6 +65,11 @@ func Smooth(columns []float64) []float64 {
 	octaves := math.Log2(MaxHz / MinHz)
 	reach := int(math.Round(float64(len(columns)) / octaves / 24))
 
+	power := make([]float64, len(columns))
+	for i, db := range columns {
+		power[i] = math.Pow(10, db/10)
+	}
+
 	smoothed := make([]float64, len(columns))
 	for x := range columns {
 		from := max(x-reach, 0)
@@ -75,7 +80,7 @@ func Smooth(columns []float64) []float64 {
 		for i := from; i < to; i++ {
 			distance := math.Abs(float64(i - x))
 			weight := float64(reach+1) - distance
-			sum += weight * math.Pow(10, columns[i]/10)
+			sum += weight * power[i]
 			total += weight
 		}
 		smoothed[x] = 10 * math.Log10(sum/total)

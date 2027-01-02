@@ -24,7 +24,7 @@ func (a *App) play(s *song) error {
 	a.player = player
 	a.analyzer = spectrum.New(s.audio.SampleRate)
 	a.view = spectrumView{}
-	a.peaks = nil
+	a.waveform = nil
 	a.dragging = false
 	a.lag = 0
 	ebiten.SetWindowTitle(s.name + " - Loghertz")

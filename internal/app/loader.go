@@ -1,13 +1,13 @@
 package app
 
 import (
-	"bytes"
-	"encoding/binary"
 	"errors"
+	"io"
 	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/audio"
@@ -20,7 +20,6 @@ const playbackRate = 48000
 type song struct {
 	name  string
 	audio *audiofile.Audio
-	pcm   []byte
 }
 
 type loadResult struct {
@@ -42,7 +41,7 @@ func load(name string, read func() ([]byte, error)) <-chan loadResult {
 			done <- loadResult{err: err}
 			return
 		}
-		done <- loadResult{song: &song{name: displayName(name), audio: decoded, pcm: interleave(decoded)}}
+		done <- loadResult{song: &song{name: displayName(name), audio: decoded}}
 	}()
 	return done
 }
@@ -67,18 +66,52 @@ func loadDropped(files fs.FS) (string, <-chan loadResult, error) {
 	return "", nil, errors.New("drop a song, not a folder")
 }
 
-// packs the samles as left, right, left, right for player
-func interleave(a *audiofile.Audio) []byte {
-	pcm := make([]byte, 0, len(a.Left)*8)
-	for i := range a.Left {
-		pcm = binary.LittleEndian.AppendUint32(pcm, math.Float32bits(a.Left[i]))
-		pcm = binary.LittleEndian.AppendUint32(pcm, math.Float32bits(a.Right[i]))
+// songReader gives the player the samples as left, right, left, right. It reads
+// them straight from the song, so there is no second copy in memory
+type songReader struct {
+	audio *audiofile.Audio
+	pos   int64 // in bytes, with 4 per sample
+}
+
+func (r *songReader) size() int64 {
+	return int64(len(r.audio.Left)) * 8
+}
+
+func (r *songReader) Read(p []byte) (int, error) {
+	if r.pos >= r.size() {
+		return 0, io.EOF
 	}
-	return pcm
+	n := 0
+	for n < len(p) && r.pos < r.size() {
+		side := r.audio.Left
+		if r.pos%8 >= 4 {
+			side = r.audio.Right
+		}
+		bits := math.Float32bits(side[r.pos/8])
+		p[n] = byte(bits >> (8 * (r.pos % 4)))
+		n++
+		r.pos++
+	}
+	return n, nil
+}
+
+func (r *songReader) Seek(offset int64, whence int) (int64, error) {
+	switch whence {
+	case io.SeekCurrent:
+		offset += r.pos
+	case io.SeekEnd:
+		offset += r.size()
+	}
+	if offset < 0 {
+		return 0, errors.New("can't go to before the start of the song")
+	}
+	r.pos = offset
+	return offset, nil
 }
 
 func (s *song) newPlayer(context *audio.Context) (*audio.Player, error) {
-	source := audio.ResampleReaderF32(bytes.NewReader(s.pcm), int64(len(s.pcm)), s.audio.SampleRate, playbackRate)
+	reader := &songReader{audio: s.audio}
+	source := audio.ResampleReaderF32(reader, reader.size(), s.audio.SampleRate, playbackRate)
 	return context.NewPlayerF32(source)
 }
 
@@ -159,6 +192,7 @@ func (a *App) updateLoading() {
 		err := result.err
 		if err == nil {
 			err = a.play(result.song)
+			go debug.FreeOSMemory()
 		}
 		if err != nil {
 			a.show("Could not open it: " + err.Error())

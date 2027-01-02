@@ -4,6 +4,7 @@ import (
 	"image"
 	"log"
 	"os"
+	"runtime/debug"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/audio"
@@ -41,8 +42,11 @@ type App struct {
 	notice       string
 	noticeTicks  int
 
-	view  spectrumView
-	peaks []peak
+	view     spectrumView
+	waveform *ebiten.Image
+
+	changed   bool        // there is something new to draw
+	drawnSize image.Point // the window size in the last picture
 
 	width, height int
 	glow          map[string]float64
@@ -101,6 +105,7 @@ func (a *App) buttons() []button {
 }
 
 func (a *App) Update() error {
+	a.changed = true
 	a.noticeTicks = max(a.noticeTicks-1, 0)
 	a.updatePicking()
 	a.updateLoading()
@@ -194,6 +199,12 @@ func (a *App) show(notice string) {
 }
 
 func (a *App) Draw(screen *ebiten.Image) {
+	// fast screens ask for more frames than there are updates
+	size := screen.Bounds().Size()
+	if !a.changed && size == a.drawnSize {
+		return
+	}
+	a.changed, a.drawnSize = false, size
 	screen.Fill(backgroundColor)
 	if a.song != nil {
 		a.drawSong(screen)
@@ -241,10 +252,13 @@ func (a *App) drawSong(screen *ebiten.Image) {
 		a.view.drawHover(screen, spectrumArea)
 	}
 
-	if len(a.peaks) != waveArea.Dx() {
-		a.peaks = findPeaks(a.song.audio.Left, a.song.audio.Right, waveArea.Dx())
+	if !waveArea.Empty() {
+		if a.waveform == nil || a.waveform.Bounds().Size() != waveArea.Size() {
+			peaks := findPeaks(a.song.audio.Left, a.song.audio.Right, waveArea.Dx())
+			a.waveform = makeWaveform(waveArea.Size(), peaks)
+		}
+		drawWaveform(screen, waveArea, a.waveform, a.progress())
 	}
-	drawWaveform(screen, waveArea, a.peaks, a.progress())
 
 	controls := a.controls()
 	controls.draw(screen)
@@ -290,7 +304,9 @@ func Run() {
 		app.open(os.Args[1])
 	}
 
+	debug.SetGCPercent(20)
 	ebiten.SetWindowTitle("Loghertz")
+	ebiten.SetScreenClearedEveryFrame(false) // draw skip frames and needs the last picture
 	ebiten.SetWindowSize(960, 540)
 	ebiten.SetWindowSizeLimits(480, 320, -1, -1)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)

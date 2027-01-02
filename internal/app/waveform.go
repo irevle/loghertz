@@ -2,6 +2,8 @@ package app
 
 import (
 	"image"
+	"image/color"
+	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
@@ -26,22 +28,28 @@ func findPeaks(left, right []float32, columns int) []peak {
 	return peaks
 }
 
-func drawWaveform(screen *ebiten.Image, area image.Rectangle, peaks []peak, progress float64) {
-	half := float32(area.Dy()) / 2
-	middle := float32(area.Min.Y) + half
-	playhead := float32(area.Min.X) + float32(progress)*float32(area.Dx())
-
-	for i, p := range peaks {
-		x := float32(area.Min.X+i) + 0.5
-		top := middle - p.max*half
-		bottom := middle - p.min*half + 1
-
-		clr := unplayedColor
-		if x < playhead {
-			clr = playedColor
-		}
-		vector.StrokeLine(screen, x, top, x, bottom, 1, clr, false)
+func makeWaveform(size image.Point, peaks []peak) *ebiten.Image {
+	picture := ebiten.NewImage(size.X, size.Y)
+	half := float32(size.Y) / 2
+	for x, p := range peaks {
+		vector.FillRect(picture, float32(x), half-p.max*half, 1, (p.max-p.min)*half+1, color.White, false)
 	}
+	return picture
+}
 
+func drawWaveform(screen *ebiten.Image, area image.Rectangle, picture *ebiten.Image, progress float64) {
+	width, height := area.Dx(), area.Dy()
+	split := int(math.Round(progress * float64(width)))
+
+	draw := func(from, to int, clr color.Color) {
+		options := &ebiten.DrawImageOptions{}
+		options.GeoM.Translate(float64(area.Min.X+from), float64(area.Min.Y))
+		options.ColorScale.ScaleWithColor(clr)
+		screen.DrawImage(picture.SubImage(image.Rect(from, 0, to, height)).(*ebiten.Image), options)
+	}
+	draw(0, split, playedColor)
+	draw(split, width, unplayedColor)
+
+	playhead := float32(area.Min.X) + float32(progress)*float32(width)
 	vector.StrokeLine(screen, playhead, float32(area.Min.Y), playhead, float32(area.Max.Y), 2, brightColor, false)
 }

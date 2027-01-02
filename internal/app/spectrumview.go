@@ -3,6 +3,8 @@ package app
 import (
 	"fmt"
 	"image"
+	"image/color"
+	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
@@ -23,6 +25,15 @@ type spectrumView struct {
 	levels   []float64
 	peaks    []float64
 	gradient *ebiten.Image
+	shape    mesh
+}
+
+var whitePicture = newWhitePicture()
+
+func newWhitePicture() *ebiten.Image {
+	pic := ebiten.NewImage(3, 3)
+	pic.Fill(color.White)
+	return pic
 }
 
 // update jumps up to louder levels at once and falls slowly to quieter ones
@@ -67,21 +78,47 @@ func (v *spectrumView) drawShape(screen *ebiten.Image, area image.Rectangle) {
 		v.gradient = makeGradient(area.Dy())
 	}
 
-	// Fill the whole area with the gradient, then hide everything above the shape.
-	options := &ebiten.DrawImageOptions{}
-	options.GeoM.Scale(float64(area.Dx()), 1)
-	options.GeoM.Translate(float64(area.Min.X), float64(area.Min.Y))
-	screen.DrawImage(v.gradient, options)
+	// every column goes from its level down to the bottom, colored by the gradient
+	left, top, bottom := float32(area.Min.X), float32(area.Min.Y), float32(area.Max.Y)
+	white := color.NRGBA{255, 255, 255, 255}
+	v.shape.clear()
+	for i, level := range v.levels {
+		x, y := left+float32(i), levelY(area, level)
+		n := len(v.shape.corners)
+		v.shape.add(x, y, 0.5, y-top, white)
+		v.shape.add(x, bottom, 0.5, bottom-top, white)
+		v.shape.add(x+1, y, 0.5, y-top, white)
+		v.shape.add(x+1, bottom, 0.5, bottom-top, white)
+		v.shape.join(n, n+1, n+2, n+3)
+	}
+	v.shape.draw(screen, v.gradient)
+	v.drawPeaks(screen, area)
+}
 
-	left, top := float32(area.Min.X), float32(area.Min.Y)
-	for x, level := range v.levels {
-		px := left + float32(x) + 0.5
-		vector.StrokeLine(screen, px, top, px, levelY(area, level), 1, backgroundColor, false)
+// draws the thin line on top. Solid in the middle and fades out above and below
+func (v *spectrumView) drawPeaks(screen *ebiten.Image, area image.Rectangle) {
+	edge := peakColor
+	edge.A = 0
+	v.shape.clear()
+	for i, db := range v.peaks {
+		x, y := float32(area.Min.X+i)+0.5, levelY(area, db)
+		before := levelY(area, v.peaks[max(i-1, 0)])
+		after := levelY(area, v.peaks[min(i+1, len(v.peaks)-1)])
+
+		// Steep parts have to be taller to look equally thick.
+		slope := max(math.Abs(float64(y-before)), math.Abs(float64(after-y)))
+		reach := float32(math.Hypot(1, slope))
+
+		n := len(v.shape.corners)
+		v.shape.add(x, y-reach, 1, 1, edge)
+		v.shape.add(x, y, 1, 1, peakColor)
+		v.shape.add(x, y+reach, 1, 1, edge)
+		if i > 0 {
+			v.shape.join(n-3, n-2, n, n+1)
+			v.shape.join(n-2, n-1, n+1, n+2)
+		}
 	}
-	for x := 1; x < len(v.peaks); x++ {
-		px := left + float32(x) + 0.5
-		vector.StrokeLine(screen, px-1, levelY(area, v.peaks[x-1]), px, levelY(area, v.peaks[x]), 1, peakColor, true)
-	}
+	v.shape.draw(screen, whitePicture)
 }
 
 func drawGrid(screen *ebiten.Image, area image.Rectangle) {
