@@ -148,7 +148,8 @@ func (a *App) setTheme(position int) bool {
 
 // rememberTheme saves which theme to start with next time
 func (a *App) rememberTheme() {
-	if err := (settings{Theme: themes[a.theme].Name}).save(); err != nil {
+	a.settings.Theme = themes[a.theme].Name
+	if err := a.settings.save(); err != nil {
 		a.show("Could not save the theme: " + err.Error())
 	}
 }

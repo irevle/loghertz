@@ -17,6 +17,7 @@ const textBoxLimit = 40 // letters
 type textBox struct {
 	active  bool
 	area    image.Rectangle
+	allowed string
 	letters []rune
 	caret   int  // how many letters are before the cursor
 	all     bool // everything is selected, so typing replaces it
@@ -62,7 +63,7 @@ func (b *textBox) startTyping() *textinput.SessionOptions {
 // insert puts typed text between what comes before and after the cursor
 func (b *textBox) insert(before, typed, after string) {
 	typed = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
+		if unicode.IsControl(r) || b.allowed != "" && !strings.ContainsRune(b.allowed, r) {
 			return -1 // drops keys like Enter and Delete
 		}
 		return r

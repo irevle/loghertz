@@ -28,12 +28,16 @@ type App struct {
 	loading <-chan loadResult // nil when nothing is loading
 	message string            // shown in the middle of the window
 
+	settings settings
+	lag      float64
+
 	theme        int
 	menuOpen     bool
 	menuScroll   int
 	menuDragging bool
 	menuGrab     int
 	edit         editor
+	sound        soundSettings
 	notice       string
 	noticeTicks  int
 
@@ -72,6 +76,7 @@ func (a *App) controls() pill {
 		},
 		[]button{
 			{label: "Themes", key: "T for next", icon: themeIcon, press: a.toggleMenu},
+			{label: "Visual offset", key: "D", icon: soundIcon, press: a.toggleSound},
 			{label: "Open a song", key: "O", icon: openIcon, press: a.pick},
 		},
 	)
@@ -111,7 +116,7 @@ func (a *App) Update() error {
 	if a.song == nil {
 		return nil
 	}
-	if a.updateMenu(clicked && !used) {
+	if a.updateMenu(clicked && !used) || a.updateSound(clicked && !used) {
 		used = true
 	}
 	// A click that hit a button must not also move the song
@@ -119,18 +124,20 @@ func (a *App) Update() error {
 		return err
 	}
 
+	tick := 1 / float64(ebiten.TPS())
+	a.lag = nextLag(a.lag, float64(a.settings.SoundDelay)/1000, tick, a.player.IsPlaying())
 	spectrumArea, _ := a.areas()
 	left, right := a.song.audio.Left, a.song.audio.Right
 	center := int(a.progress() * float64(len(left)))
 	bins := a.analyzer.Measure(left, right, center)
 	columns := spectrum.Smooth(a.analyzer.Columns(bins, spectrumArea.Dx()))
-	a.view.update(columns, 1/float64(ebiten.TPS()))
+	a.view.update(columns, tick)
 	return nil
 }
 
 // updateKeys handles the keyboard shortcuts.
 func (a *App) updateKeys() error {
-	if a.edit.name.active {
+	if a.edit.name.active || a.sound.box.active {
 		return nil // the keys are for typing a name
 	}
 	shortcuts := map[ebiten.Key]func() error{
@@ -139,6 +146,7 @@ func (a *App) updateKeys() error {
 	}
 	if a.song != nil {
 		shortcuts[ebiten.KeySpace] = a.togglePlay
+		shortcuts[ebiten.KeyD] = a.toggleSound
 		shortcuts[ebiten.KeyR] = a.restart
 		shortcuts[ebiten.KeyArrowLeft] = a.skipBack
 		shortcuts[ebiten.KeyArrowRight] = a.skipForward
@@ -200,13 +208,14 @@ func (a *App) Draw(screen *ebiten.Image) {
 		drawText(screen, a.notice, center, titleHeight+32, brightColor, text.AlignCenter)
 	}
 	a.drawMenu(screen)
+	a.drawSound(screen)
 }
 
 func (a *App) drawButtons(screen *ebiten.Image) {
 	mouse := image.Pt(ebiten.CursorPosition())
 	for _, b := range a.buttons() {
 		b.draw(screen, a.glow[b.key])
-		if mouse.In(b.area) && b.icon != nil && a.glow[b.key] == 1 && !a.menuOpen {
+		if mouse.In(b.area) && b.icon != nil && a.glow[b.key] == 1 && a.panelArea().Empty() {
 			b.drawHint(screen)
 		}
 	}
@@ -259,7 +268,8 @@ func main() {
 		custom, loadErr = loadThemes(path)
 	}
 	themes = append(themes, custom...)
-	theme := findTheme(loadSettings().Theme)
+	saved := loadSettings()
+	theme := findTheme(saved.Theme)
 	if err := useTheme(themes[theme]); err != nil {
 		theme, loadErr = 0, err
 		if err := useTheme(themes[0]); err != nil {
@@ -268,9 +278,10 @@ func main() {
 	}
 
 	app := &App{
-		theme:   theme,
-		context: audio.NewContext(playbackRate),
-		glow:    map[string]float64{},
+		theme:    theme,
+		settings: saved,
+		context:  audio.NewContext(playbackRate),
+		glow:     map[string]float64{},
 	}
 	if loadErr != nil {
 		app.show("Theme problem: " + loadErr.Error())

@@ -13,7 +13,7 @@ It opens WAV, FLAC and MP3.
 
 ## Keys
 
-Everything has a button too, except jumping to the next theme.
+Shortcuts are listed below.
 
 | Key          | Does              |
 | ------------ | ----------------- |
@@ -22,6 +22,7 @@ Everything has a button too, except jumping to the next theme.
 | Left / Right | jump 5 seconds    |
 | R            | back to the start |
 | T            | next theme        |
+| D            | visual offset     |
 
 ## Themes
 

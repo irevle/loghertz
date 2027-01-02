@@ -121,6 +121,13 @@ func roundPath(area image.Rectangle, radius float32) *vector.Path {
 	return path
 }
 
+// drawPanel is the background of everything that opens above the controls
+func drawPanel(screen *ebiten.Image, area image.Rectangle) {
+	fillCard(screen, area, menuRadius, backgroundColor)
+	fillCard(screen, area, menuRadius, fade(inkColor, 14))
+	strokeCard(screen, area, menuRadius, fade(inkColor, 50))
+}
+
 func fillRound(screen *ebiten.Image, area image.Rectangle, clr color.Color) {
 	fillCard(screen, area, fullRadius, clr)
 }

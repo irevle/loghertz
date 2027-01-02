@@ -28,6 +28,13 @@ type themeMenu struct {
 	scroll, maxScroll int
 }
 
+func (a *App) themeMenu() themeMenu {
+	if a.song == nil || !a.menuOpen {
+		return themeMenu{}
+	}
+	return newThemeMenu(a.buttonArea(themeIcon), len(themes), a.width, a.menuScroll)
+}
+
 // newThemeMenu places the panel above a button, kept inside the window
 func newThemeMenu(button image.Rectangle, count, windowWidth, scroll int) themeMenu {
 	left := button.Min.X + (button.Dx()-menuWidth)/2
@@ -73,23 +80,19 @@ func (m themeMenu) scrollAt(y int) int {
 	return (y - m.list.Min.Y) * m.maxScroll / (m.list.Dy() - m.bar.Dy())
 }
 
-func (a *App) themeButton() image.Rectangle {
+func (a *App) buttonArea(icon *ebiten.Image) image.Rectangle {
 	for _, b := range a.controls().buttons {
-		if b.icon == themeIcon {
+		if b.icon == icon {
 			return b.area
 		}
 	}
 	return image.Rectangle{}
 }
 
-func (a *App) themeMenu() themeMenu {
-	if a.song == nil || !a.menuOpen {
-		return themeMenu{}
-	}
-	return newThemeMenu(a.themeButton(), len(themes), a.width, a.menuScroll)
-}
-
 func (a *App) panelArea() image.Rectangle {
+	if a.sound.open {
+		return a.soundPanel().area
+	}
 	if a.song != nil && a.menuOpen && a.edit.open {
 		return a.editorPanel().area
 	}
@@ -98,6 +101,7 @@ func (a *App) panelArea() image.Rectangle {
 
 func (a *App) toggleMenu() error {
 	a.closeEditor()
+	a.closeSound()
 	a.menuOpen = !a.menuOpen
 	a.menuDragging = false
 	a.centerMenu()
@@ -180,9 +184,7 @@ func (a *App) drawMenu(screen *ebiten.Image) {
 		a.drawEditor(screen)
 		return
 	}
-	fillCard(screen, menu.area, menuRadius, backgroundColor)
-	fillCard(screen, menu.area, menuRadius, fade(inkColor, 14))
-	strokeCard(screen, menu.area, menuRadius, fade(inkColor, 50))
+	drawPanel(screen, menu.area)
 
 	// Drawing on a part of the screen cuts off whatever sticks out of it.
 	list := screen.SubImage(menu.list).(*ebiten.Image)

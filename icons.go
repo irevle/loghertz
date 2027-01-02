@@ -26,9 +26,12 @@ var (
 	themeIcon     = loadIcon("palette", 18, false)
 	openIcon      = loadIcon("folder-open", 18, false)
 	plusIcon      = loadIcon("plus", 16, false)
+	minusIcon     = loadIcon("minus", 16, false)
+	soundIcon     = loadIcon("timer", 18, false)
 	pencilIcon    = loadIcon("pencil", 14, false)
 	backArrowIcon = loadIcon("chevron-left", 18, false)
 	trashIcon     = loadIcon("trash", 16, false)
+	resetIcon     = loadIcon("rotate-ccw", 14, false)
 )
 
 func loadIcon(name string, size int, filled bool) *ebiten.Image {

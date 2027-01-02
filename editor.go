@@ -99,7 +99,7 @@ func newEditorPanel(button image.Rectangle, heatCount, windowWidth int) editorPa
 }
 
 func (a *App) editorPanel() editorPanel {
-	return newEditorPanel(a.themeButton(), len(themes[a.theme].Heat), a.width)
+	return newEditorPanel(a.buttonArea(themeIcon), len(themes[a.theme].Heat), a.width)
 }
 
 // openEditor starts editing the current theme, which must be a custom one.
@@ -250,9 +250,7 @@ func (a *App) dragPick(panel editorPanel, mouse image.Point) {
 func (a *App) drawEditor(screen *ebiten.Image) {
 	panel := a.editorPanel()
 	theme := themes[a.theme]
-	fillCard(screen, panel.area, menuRadius, backgroundColor)
-	fillCard(screen, panel.area, menuRadius, fade(inkColor, 14))
-	strokeCard(screen, panel.area, menuRadius, fade(inkColor, 50))
+	drawPanel(screen, panel.area)
 
 	if a.edit.asking {
 		drawQuestion(screen, panel)

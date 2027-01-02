@@ -26,6 +26,7 @@ func (a *App) play(s *song) error {
 	a.view = spectrumView{}
 	a.peaks = nil
 	a.dragging = false
+	a.lag = 0
 	ebiten.SetWindowTitle(s.name + " - Loghertz")
 	player.Play()
 	return nil
@@ -46,7 +47,7 @@ func (a *App) togglePlay() error {
 
 func (a *App) restart() error {
 	ended := a.atEnd()
-	if err := a.player.Rewind(); err != nil {
+	if err := a.seek(0); err != nil {
 		return err
 	}
 	if ended {
@@ -65,7 +66,26 @@ func (a *App) skipForward() error { return a.skip(skipSeconds) }
 func (a *App) skip(seconds float64) error {
 	target := a.player.Position().Seconds() + seconds
 	target = min(max(target, 0), a.song.audio.Seconds())
-	return a.player.SetPosition(time.Duration(target * float64(time.Second)))
+	return a.seek(target)
+}
+
+func (a *App) seek(seconds float64) error {
+	a.lag = 0
+	return a.player.SetPosition(time.Duration(seconds * float64(time.Second)))
+}
+
+func nextLag(lag, delay, tick float64, playing bool) float64 {
+	if !playing {
+		delay = 0
+	}
+	if delay < 0 {
+		return delay
+	}
+	lag = max(lag, 0)
+	if lag < delay {
+		return min(lag+tick, delay)
+	}
+	return max(lag-tick, delay)
 }
 
 // how far into the song the white line is, from 0 to 1
@@ -73,7 +93,8 @@ func (a *App) progress() float64 {
 	if a.dragging {
 		return a.dragAt
 	}
-	return min(a.player.Position().Seconds()/a.song.audio.Seconds(), 1)
+	shown := a.player.Position().Seconds() - a.lag
+	return min(max(shown/a.song.audio.Seconds(), 0), 1)
 }
 
 // updateDrag moves the white line while dragging and seeks once on release
@@ -93,5 +114,5 @@ func (a *App) updateDrag(clicked bool) error {
 		return nil
 	}
 	a.dragging = false
-	return a.player.SetPosition(time.Duration(a.dragAt * a.song.audio.Seconds() * float64(time.Second)))
+	return a.seek(a.dragAt * a.song.audio.Seconds())
 }

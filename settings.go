@@ -6,8 +6,11 @@ import (
 	"path/filepath"
 )
 
+const maxDelay = 5000
+
 type settings struct {
-	Theme string
+	Theme      string
+	SoundDelay int
 }
 
 // configPath is a file in ~/.config/loghertz on Linux, and in the matching
@@ -33,6 +36,7 @@ func loadSettings() settings {
 	if err := json.Unmarshal(data, &s); err != nil {
 		return settings{}
 	}
+	s.SoundDelay = min(max(s.SoundDelay, -maxDelay), maxDelay)
 	return s
 }
 
