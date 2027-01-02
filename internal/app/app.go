@@ -43,6 +43,7 @@ type App struct {
 	noticeTicks  int
 
 	view     spectrumView
+	scope    scope
 	waveform *ebiten.Image
 
 	changed   bool        // there is something new to draw
@@ -55,13 +56,16 @@ type App struct {
 	dragAt   float64
 }
 
-// splits the space between the title and the controls: spectrum on top and
-// waveform strip below
-func (a *App) areas() (spectrumArea, waveArea image.Rectangle) {
+// splits the space between the title and the controls: spectrum on top, then
+// the oscilloscope, and the waveform strip below
+func (a *App) areas() (spectrumArea, scopeArea, waveArea image.Rectangle) {
 	top := titleHeight
 	bottom := max(a.height-controlsHeight, top)
-	split := top + (bottom-top)*3/4
-	return image.Rect(0, top, a.width, split), image.Rect(0, split, a.width, bottom)
+	scopeTop := top + (bottom-top)/2
+	waveTop := top + (bottom-top)*3/4
+	return image.Rect(0, top, a.width, scopeTop),
+		image.Rect(0, scopeTop, a.width, waveTop),
+		image.Rect(0, waveTop, a.width, bottom)
 }
 
 // bar at bottom
@@ -131,7 +135,7 @@ func (a *App) Update() error {
 
 	tick := 1 / float64(ebiten.TPS())
 	a.lag = nextLag(a.lag, float64(a.settings.SoundDelay)/1000, tick, a.player.IsPlaying())
-	spectrumArea, _ := a.areas()
+	spectrumArea, _, _ := a.areas()
 	left, right := a.song.audio.Left, a.song.audio.Right
 	center := int(a.progress() * float64(len(left)))
 	bins := a.analyzer.Measure(left, right, center)
@@ -246,11 +250,14 @@ func (a *App) drawSong(screen *ebiten.Image) {
 	title := shorten(a.song.name, float64(a.width)-24, labelFont)
 	drawCentered(screen, title, labelFont, titleArea, brightColor)
 
-	spectrumArea, waveArea := a.areas()
+	spectrumArea, scopeArea, waveArea := a.areas()
 	a.view.draw(screen, spectrumArea)
 	if !image.Pt(ebiten.CursorPosition()).In(a.panelArea()) {
 		a.view.drawHover(screen, spectrumArea)
 	}
+
+	center := int(a.progress() * float64(len(a.song.audio.Left)))
+	a.scope.draw(screen, scopeArea, a.song.audio, center)
 
 	if !waveArea.Empty() {
 		if a.waveform == nil || a.waveform.Bounds().Size() != waveArea.Size() {

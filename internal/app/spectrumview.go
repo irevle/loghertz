@@ -96,11 +96,12 @@ func (v *spectrumView) drawShape(screen *ebiten.Image, area image.Rectangle) {
 
 // drawPeaks draws the thin line on top
 func (v *spectrumView) drawPeaks(screen *ebiten.Image, area image.Rectangle) {
-	v.shape.clear()
-	for i := 1; i < len(v.peaks); i++ {
-		x := float32(area.Min.X+i) + 0.5
-		v.shape.line(x-1, levelY(area, v.peaks[i-1]), x, levelY(area, v.peaks[i]), peakColor)
+	points := make([]point, len(v.peaks))
+	for i, db := range v.peaks {
+		points[i] = point{float32(area.Min.X+i) + 0.5, levelY(area, db)}
 	}
+	v.shape.clear()
+	v.shape.curve(points, 1, peakColor)
 	v.shape.draw(screen, whitePicture)
 }
 

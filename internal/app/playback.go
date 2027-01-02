@@ -99,7 +99,7 @@ func (a *App) progress() float64 {
 
 // updateDrag moves the white line while dragging and seeks once on release
 func (a *App) updateDrag(clicked bool) error {
-	_, waveArea := a.areas()
+	_, _, waveArea := a.areas()
 	mouse := image.Pt(ebiten.CursorPosition())
 
 	if clicked && mouse.In(waveArea) {
